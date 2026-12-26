@@ -244,36 +244,22 @@ class JezzballGame {
         if (this.level === 1) {
             this.lives = ballCount + 1;
         }
-        
-        // Calculate speed multiplier based on level (gradual increase)
-        // Level 1: 1.0x, Level 2: 1.08x, Level 10: 1.72x, etc.
-        const speedMultiplier = 1.0 + ((this.level - 1) * 0.08);
-        
+
+        const ballSpeed = this.getBallSpeed();
+
         // Create balls with random positions and velocities
         for (let i = 0; i < ballCount; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speedJitter = 0.92 + Math.random() * 0.16;
+            const speed = ballSpeed * speedJitter;
             const ball = {
                 x: 50 + Math.random() * (this.width - 100),
                 y: 50 + Math.random() * (this.height - 100),
-                vx: (Math.random() - 0.5) * 6 * speedMultiplier,
-                vy: (Math.random() - 0.5) * 6 * speedMultiplier,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
                 radius: 8,
                 color: '#ff0000' // Red balls like original
             };
-            
-            // Ensure minimum speed - if ball is too slow, scale it up (also scales with level)
-            const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
-            const minSpeed = 2.5 * speedMultiplier; // Minimum speed threshold scales with level
-            if (speed < minSpeed && speed > 0) {
-                // Scale up velocity to meet minimum speed
-                const scale = minSpeed / speed;
-                ball.vx *= scale;
-                ball.vy *= scale;
-            } else if (speed === 0) {
-                // If somehow speed is 0, give it a random direction
-                const angle = Math.random() * Math.PI * 2;
-                ball.vx = Math.cos(angle) * minSpeed;
-                ball.vy = Math.sin(angle) * minSpeed;
-            }
             
             // Ensure balls don't start too close to edges
             if (ball.x < 30) ball.x = 30;
@@ -413,7 +399,7 @@ class JezzballGame {
             } else {
                 // Update current wall if drawing
                 if (this.isDrawing && this.currentWall) {
-                    this.updateWall();
+                    this.updateWall(step);
                 }
                 
                 // Update balls
@@ -471,131 +457,109 @@ class JezzballGame {
         }
     }
     
-    updateWall() {
+    getBallSpeed() {
+        // Level 1 stays readable for a first run; later levels still ramp up.
+        const baseSpeed = 4.4;
+        const ramp = 1 + (this.level - 1) * 0.14;
+        return Math.min(13.5, baseSpeed * ramp);
+    }
+
+    updateWall(deltaTime) {
         if (!this.currentWall) return;
         
-        const speed = 300; // pixels per second
-        const deltaTime = 16; // approximate frame time
-        const moveDistance = speed * deltaTime / 1000;
+        const speed = 470; // pixels per second
+        const dt = Number.isFinite(deltaTime) ? Math.min(Math.max(deltaTime, 0), 50) : 16;
+        const moveDistance = speed * dt / 1000;
         
         if (this.currentWall.direction === 'horizontal') {
-            // Extend horizontally in both directions from click point
-            let leftStopped = false;
-            let rightStopped = false;
-            
-            if (this.currentWall.startX > 0) {
-                this.currentWall.startX -= moveDistance;
-                // Check collision with existing walls
-                const collision = this.checkWallCollision(this.currentWall.startX, this.currentWall.clickY, 'left');
-                if (collision) {
-                    this.currentWall.startX = collision.x;
-                    leftStopped = true;
-                }
-                const capturedHit = this.hitCaptured(this.currentWall.startX, this.currentWall.clickY, 'left');
-                if (capturedHit) {
-                    this.currentWall.startX = capturedHit.x;
-                    leftStopped = true;
-                }
-                if (this.currentWall.startX <= 0) {
-                    this.currentWall.startX = 0;
-                    leftStopped = true;
-                }
-            } else {
-                leftStopped = true;
-            }
-            
-            if (this.currentWall.endX < this.width) {
-                this.currentWall.endX += moveDistance;
-                // Check collision with existing walls
-                const collision = this.checkWallCollision(this.currentWall.endX, this.currentWall.clickY, 'right');
-                if (collision) {
-                    this.currentWall.endX = collision.x;
-                    rightStopped = true;
-                }
-                const capturedHit = this.hitCaptured(this.currentWall.endX, this.currentWall.clickY, 'right');
-                if (capturedHit) {
-                    this.currentWall.endX = capturedHit.x;
-                    rightStopped = true;
-                }
-                if (this.currentWall.endX >= this.width) {
-                    this.currentWall.endX = this.width;
-                    rightStopped = true;
-                }
-            } else {
-                rightStopped = true;
-            }
-            
-            // Complete wall when both ends hit boundaries
-            if (leftStopped && rightStopped) {
+            const y = this.currentWall.clickY;
+            const left = this.advanceWallEnd(this.currentWall.startX, this.currentWall.startX - moveDistance, y, 'horizontal');
+            this.currentWall.startX = left.pos;
+            const right = this.advanceWallEnd(this.currentWall.endX, this.currentWall.endX + moveDistance, y, 'horizontal');
+            this.currentWall.endX = right.pos;
+            if (left.stopped && right.stopped) {
                 this.completeWall();
             }
         } else {
-            // Extend vertically in both directions from click point
-            let upStopped = false;
-            let downStopped = false;
-            
-            if (this.currentWall.startY > 0) {
-                this.currentWall.startY -= moveDistance;
-                // Check collision with existing walls
-                const collision = this.checkWallCollision(this.currentWall.clickX, this.currentWall.startY, 'up');
-                if (collision) {
-                    this.currentWall.startY = collision.y;
-                    upStopped = true;
-                }
-                const capturedHit = this.hitCaptured(this.currentWall.clickX, this.currentWall.startY, 'up');
-                if (capturedHit) {
-                    this.currentWall.startY = capturedHit.y;
-                    upStopped = true;
-                }
-                if (this.currentWall.startY <= 0) {
-                    this.currentWall.startY = 0;
-                    upStopped = true;
-                }
-            } else {
-                upStopped = true;
-            }
-            
-            if (this.currentWall.endY < this.height) {
-                this.currentWall.endY += moveDistance;
-                // Check collision with existing walls
-                const collision = this.checkWallCollision(this.currentWall.clickX, this.currentWall.endY, 'down');
-                if (collision) {
-                    this.currentWall.endY = collision.y;
-                    downStopped = true;
-                }
-                const capturedHit = this.hitCaptured(this.currentWall.clickX, this.currentWall.endY, 'down');
-                if (capturedHit) {
-                    this.currentWall.endY = capturedHit.y;
-                    downStopped = true;
-                }
-                if (this.currentWall.endY >= this.height) {
-                    this.currentWall.endY = this.height;
-                    downStopped = true;
-                }
-            } else {
-                downStopped = true;
-            }
-            
-            // Complete wall when both ends hit boundaries
-            if (upStopped && downStopped) {
+            const x = this.currentWall.clickX;
+            const up = this.advanceWallEnd(this.currentWall.startY, this.currentWall.startY - moveDistance, x, 'vertical');
+            this.currentWall.startY = up.pos;
+            const down = this.advanceWallEnd(this.currentWall.endY, this.currentWall.endY + moveDistance, x, 'vertical');
+            this.currentWall.endY = down.pos;
+            if (up.stopped && down.stopped) {
                 this.completeWall();
             }
         }
     }
+
+    advanceWallEnd(from, to, fixed, orientation) {
+        const increasing = to > from;
+        const limit = orientation === 'horizontal'
+            ? (increasing ? this.width : 0)
+            : (increasing ? this.height : 0);
+        let stop = to;
+        let stopped = false;
+
+        const consider = (value) => {
+            if (increasing) {
+                if (value >= from - 0.01 && value <= stop + 0.01) {
+                    stop = Math.min(stop, value);
+                    stopped = true;
+                }
+            } else if (value <= from + 0.01 && value >= stop - 0.01) {
+                stop = Math.max(stop, value);
+                stopped = true;
+            }
+        };
+
+        if (increasing && to >= limit) consider(limit);
+        if (!increasing && to <= limit) consider(limit);
+
+        for (const wall of this.walls) {
+            if (orientation === 'horizontal') {
+                if (wall.direction === 'vertical') {
+                    const yMin = Math.min(wall.startY, wall.endY);
+                    const yMax = Math.max(wall.startY, wall.endY);
+                    if (fixed >= yMin - 1 && fixed <= yMax + 1) consider(wall.startX);
+                } else if (Math.abs(fixed - wall.startY) < 6) {
+                    consider(increasing ? wall.startX : wall.endX);
+                }
+            } else if (wall.direction === 'horizontal') {
+                const xMin = Math.min(wall.startX, wall.endX);
+                const xMax = Math.max(wall.startX, wall.endX);
+                if (fixed >= xMin - 1 && fixed <= xMax + 1) consider(wall.startY);
+            } else if (Math.abs(fixed - wall.startX) < 6) {
+                consider(increasing ? wall.startY : wall.endY);
+            }
+        }
+
+        if (this.capturedRegions) {
+            for (const area of this.capturedRegions) {
+                if (orientation === 'horizontal') {
+                    if (fixed < area.y || fixed > area.y + area.height) continue;
+                    consider(increasing ? area.x : area.x + area.width);
+                } else {
+                    if (fixed < area.x || fixed > area.x + area.width) continue;
+                    consider(increasing ? area.y : area.y + area.height);
+                }
+            }
+        }
+
+        if (!stopped) {
+            stop = Math.max(0, Math.min(orientation === 'horizontal' ? this.width : this.height, to));
+        }
+        return { pos: stop, stopped };
+    }
     
     checkWallCollision(x, y, direction) {
-        // Check collision with existing walls - increased tolerance
+        // Kept for any leftover callers; growth now uses swept stops.
         for (let wall of this.walls) {
             if (wall.direction === 'horizontal') {
-                // Check if point is on horizontal wall
                 if (Math.abs(y - wall.startY) < 8 && x >= wall.startX && x <= wall.endX) {
                     return { x: x, y: wall.startY };
                 }
-            } else {
-                // Check if point is on vertical wall
-                if (Math.abs(x - wall.startX) < 8 && y >= wall.startY && y <= wall.endY) {
-                    return { x: wall.startX, y: y };
-                }
+            } else if (Math.abs(x - wall.startX) < 8 && y >= wall.startY && y <= wall.endY) {
+                return { x: wall.startX, y: y };
             }
         }
         return null;

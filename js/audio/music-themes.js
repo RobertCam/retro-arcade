@@ -521,6 +521,58 @@ const MUSIC_THEMES = {
                 ]
             }
         }
+    },
+
+    'marble-noble': {
+        bpm: 40,
+        steps: 64,
+        scale: [0, 2, 4, 5, 7, 9, 11],
+        root: 98,
+        volume: 0.02,
+        tracks: {
+            bass: {
+                wave: 'sine',
+                gain: 0.16,
+                pattern: [
+                    0, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null,
+                    5, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null,
+                    0, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null,
+                    4, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null
+                ]
+            },
+            arp: {
+                wave: 'sine',
+                gain: 0.028,
+                pattern: [
+                    0, null, null, null, null, null, 4, null,
+                    null, null, null, null, null, null, null, null,
+                    5, null, null, null, null, null, 2, null,
+                    null, null, null, null, null, null, null, null,
+                    4, null, null, null, null, null, 0, null,
+                    null, null, null, null, null, null, null, null,
+                    2, null, null, null, null, null, 4, null,
+                    null, null, null, null, null, null, null, null
+                ]
+            },
+            lead: {
+                wave: 'triangle',
+                gain: 0.045,
+                pattern: [
+                    4, null, null, null, null, null, null, null,
+                    null, null, 7, null, null, null, null, null,
+                    null, null, null, null, 5, null, null, null,
+                    null, null, null, null, null, null, 4, null,
+                    2, null, null, null, null, null, null, null,
+                    null, null, 4, null, null, null, null, null,
+                    null, null, null, null, 0, null, null, null,
+                    null, null, null, null, null, null, null, null
+                ]
+            }
+        }
     }
 };
 

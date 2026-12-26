@@ -11,5 +11,6 @@ Lobby cabinet cover art for each game:
 | `Tetra Stack cover.png` | Tetra Stack (Tetris) |
 | `mousetrap cover.png` | Mousetrap (Mouse Pac-Man) |
 | `mini putt cover.png` | Mini Golf |
+| `marble noble cover.png` | Marble Noble |
 
 These images are displayed in the arcade cabinet screens in the lobby.

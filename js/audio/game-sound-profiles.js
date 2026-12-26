@@ -413,6 +413,56 @@ const GAME_SOUND_PROFILES = {
                 { kind: 'sweep', freq: 200, endFreq: 600, duration: 0.25, wave: 'sine', gain: 0.06, delay: 0.15 }
             ]
         }
+    },
+
+    'marble-noble': {
+        start: {
+            layers: [
+                { kind: 'tone', freq: 392, duration: 0.08, wave: 'sine', gain: 0.09 },
+                { kind: 'tone', freq: 523, duration: 0.12, wave: 'triangle', gain: 0.1, delay: 0.08 }
+            ]
+        },
+        select: {
+            layers: [
+                { kind: 'tone', freq: 880, duration: 0.035, wave: 'sine', gain: 0.07 },
+                { kind: 'tone', freq: 1320, duration: 0.04, wave: 'triangle', gain: 0.05, delay: 0.02 }
+            ]
+        },
+        jump: {
+            layers: [
+                { kind: 'sweep', freq: 520, endFreq: 260, duration: 0.09, wave: 'sine', gain: 0.08 },
+                { kind: 'noise', duration: 0.04, gain: 0.03, band: 1800, filter: 'highpass' }
+            ]
+        },
+        land: {
+            layers: [
+                { kind: 'tone', freq: 240, duration: 0.05, wave: 'triangle', gain: 0.08 },
+                { kind: 'noise', duration: 0.03, gain: 0.035, band: 900, filter: 'bandpass' }
+            ]
+        },
+        deny: {
+            layers: [
+                { kind: 'tone', freq: 160, duration: 0.07, wave: 'square', gain: 0.06 },
+                { kind: 'tone', freq: 120, duration: 0.08, wave: 'square', gain: 0.05, delay: 0.06 }
+            ]
+        },
+        undo: {
+            layers: [
+                { kind: 'sweep', freq: 300, endFreq: 520, duration: 0.1, wave: 'sine', gain: 0.07 }
+            ]
+        },
+        win: {
+            layers: [
+                { kind: 'tone', freq: 523, duration: 0.1, wave: 'sine', gain: 0.11 },
+                { kind: 'tone', freq: 659, duration: 0.1, wave: 'sine', gain: 0.11, delay: 0.1 },
+                { kind: 'tone', freq: 784, duration: 0.16, wave: 'triangle', gain: 0.12, delay: 0.2 }
+            ]
+        },
+        lose: {
+            layers: [
+                { kind: 'sweep', freq: 280, endFreq: 90, duration: 0.28, wave: 'triangle', gain: 0.1 }
+            ]
+        }
     }
 };
 

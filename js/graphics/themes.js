@@ -109,8 +109,7 @@ class ThemeManager {
     
     getThemeForLevel(level) {
         const themeKeys = Object.keys(this.themes);
-        // Cycle through themes every few levels
-        const themeIndex = Math.floor((level - 1) / 3) % themeKeys.length;
+        const themeIndex = (Math.max(1, level) - 1) % themeKeys.length;
         return this.themes[themeKeys[themeIndex]];
     }
     
@@ -128,16 +127,10 @@ class ThemeManager {
         const bgLayer = this.graphics.getLayer('background');
         if (!bgLayer) return;
         
-        // Clear existing background
+        // Recreate the container every time. Clearing the layer detaches the old one.
         bgLayer.removeChildren();
-        
-        // Create background container
-        if (!this.backgroundContainer) {
-            this.backgroundContainer = new PIXI.Container();
-            bgLayer.addChild(this.backgroundContainer);
-        } else {
-            this.backgroundContainer.removeChildren();
-        }
+        this.backgroundContainer = new PIXI.Container();
+        bgLayer.addChild(this.backgroundContainer);
         
         // Set background color
         const bgGraphics = new PIXI.Graphics();
@@ -161,6 +154,21 @@ class ThemeManager {
         }
         if (theme.effects.sand) {
             this.createSandEffect(theme);
+        }
+        if (theme.effects.caustics) {
+            this.createCaustics(theme);
+        }
+        if (theme.effects.seaweed) {
+            this.createSeaweed(theme);
+        }
+        if (theme.effects.leaves || theme.effects.vines) {
+            this.createJungle(theme);
+        }
+        if (theme.effects.lava || theme.effects.embers) {
+            this.createVolcano(theme);
+        }
+        if (theme.effects.mirage) {
+            this.createDunes(theme);
         }
     }
     
@@ -252,7 +260,7 @@ class ThemeManager {
         const height = this.graphics.app.screen.height;
         const spacing = 50;
         
-        grid.lineStyle(1, 0x00ffff, 0.2);
+        grid.lineStyle(1, 0x00ffff, 0.38);
         
         // Vertical lines
         for (let x = 0; x < width; x += spacing) {
@@ -267,8 +275,122 @@ class ThemeManager {
         }
         
         this.backgroundContainer.addChild(grid);
+
+        const skyline = new PIXI.Graphics();
+        skyline.beginFill(0x120022, 0.85);
+        const buildings = [40, 90, 70, 130, 55, 110, 80, 150, 60, 100];
+        let x = 0;
+        buildings.forEach((h, i) => {
+            const w = 70 + (i % 3) * 12;
+            skyline.drawRect(x, height - h, w, h);
+            x += w + 8;
+        });
+        skyline.endFill();
+        skyline.lineStyle(1, 0xff00ff, 0.35);
+        skyline.moveTo(0, height - 40);
+        skyline.lineTo(width, height - 40);
+        this.backgroundContainer.addChild(skyline);
     }
     
+    createCaustics(theme) {
+        const caustics = new PIXI.Graphics();
+        const width = this.graphics.app.screen.width;
+        const height = this.graphics.app.screen.height;
+        for (let i = 0; i < 8; i++) {
+            caustics.lineStyle(2, 0x66eeff, 0.12);
+            const y = 80 + i * 60;
+            caustics.moveTo(0, y);
+            for (let x = 0; x <= width; x += 24) {
+                caustics.lineTo(x, y + Math.sin(x * 0.04 + i) * 10);
+            }
+        }
+        this.backgroundContainer.addChild(caustics);
+        theme.caustics = caustics;
+    }
+
+    createSeaweed(theme) {
+        const weeds = new PIXI.Graphics();
+        const height = this.graphics.app.screen.height;
+        for (let i = 0; i < 7; i++) {
+            const x = 40 + i * 110;
+            weeds.lineStyle(4, 0x1f8a55, 0.55);
+            weeds.moveTo(x, height);
+            weeds.quadraticCurveTo(x + 18, height - 70, x - 8, height - 140);
+        }
+        this.backgroundContainer.addChild(weeds);
+    }
+
+    createJungle(theme) {
+        const jungle = new PIXI.Graphics();
+        const width = this.graphics.app.screen.width;
+        const height = this.graphics.app.screen.height;
+        jungle.beginFill(0x123d18, 0.55);
+        jungle.drawRect(0, height - 90, width, 90);
+        jungle.endFill();
+        for (let i = 0; i < 14; i++) {
+            const x = (i * 61) % width;
+            jungle.beginFill(i % 2 ? 0x2f8a32 : 0x1f6a28, 0.7);
+            jungle.drawEllipse(x, 40 + (i % 4) * 18, 28, 12);
+            jungle.endFill();
+        }
+        this.backgroundContainer.addChild(jungle);
+
+        const flies = new PIXI.Container();
+        for (let i = 0; i < 16; i++) {
+            const fly = new PIXI.Graphics();
+            fly.beginFill(0xd6ff6a, 0.85);
+            fly.drawCircle(0, 0, 2);
+            fly.endFill();
+            fly.x = Math.random() * width;
+            fly.y = Math.random() * height;
+            fly.userData = { phase: Math.random() * Math.PI * 2, speed: 0.03 + Math.random() * 0.03 };
+            flies.addChild(fly);
+        }
+        this.backgroundContainer.addChild(flies);
+        theme.fireflies = flies;
+    }
+
+    createVolcano(theme) {
+        const width = this.graphics.app.screen.width;
+        const height = this.graphics.app.screen.height;
+        const lava = new PIXI.Graphics();
+        lava.beginFill(0x5a1208, 0.9);
+        lava.drawRect(0, height - 70, width, 70);
+        lava.endFill();
+        lava.beginFill(0xff5a12, 0.55);
+        lava.drawRect(0, height - 28, width, 28);
+        lava.endFill();
+        this.backgroundContainer.addChild(lava);
+
+        const embers = new PIXI.Container();
+        for (let i = 0; i < 28; i++) {
+            const ember = new PIXI.Graphics();
+            ember.beginFill(i % 2 ? 0xffaa33 : 0xff5522, 0.9);
+            ember.drawCircle(0, 0, 1.5 + Math.random() * 1.5);
+            ember.endFill();
+            ember.x = Math.random() * width;
+            ember.y = Math.random() * height;
+            ember.userData = { speed: 0.4 + Math.random() * 0.8, drift: (Math.random() - 0.5) * 0.4 };
+            embers.addChild(ember);
+        }
+        this.backgroundContainer.addChild(embers);
+        theme.embers = embers;
+    }
+
+    createDunes(theme) {
+        const dunes = new PIXI.Graphics();
+        const width = this.graphics.app.screen.width;
+        const height = this.graphics.app.screen.height;
+        dunes.beginFill(0xffcc77, 0.18);
+        dunes.moveTo(0, height);
+        dunes.quadraticCurveTo(width * 0.25, height - 90, width * 0.5, height - 40);
+        dunes.quadraticCurveTo(width * 0.75, height + 10, width, height - 70);
+        dunes.lineTo(width, height);
+        dunes.closePath();
+        dunes.endFill();
+        this.backgroundContainer.addChild(dunes);
+    }
+
     createSandEffect(theme) {
         // Create sand texture
         const sand = new PIXI.Graphics();
@@ -313,6 +435,27 @@ class ThemeManager {
                         bubble.y = this.graphics.app.screen.height + bubble.height;
                         bubble.x = Math.random() * this.graphics.app.screen.width;
                     }
+                }
+            });
+        }
+
+        if (theme.fireflies && theme.fireflies.children) {
+            theme.fireflies.children.forEach((fly) => {
+                if (!fly.userData) return;
+                fly.userData.phase += fly.userData.speed;
+                fly.alpha = 0.35 + (Math.sin(fly.userData.phase) + 1) * 0.3;
+                fly.x += Math.sin(fly.userData.phase) * 0.3;
+            });
+        }
+
+        if (theme.embers && theme.embers.children) {
+            theme.embers.children.forEach((ember) => {
+                if (!ember.userData) return;
+                ember.y -= ember.userData.speed;
+                ember.x += ember.userData.drift;
+                if (ember.y < -4) {
+                    ember.y = this.graphics.app.screen.height + 4;
+                    ember.x = Math.random() * this.graphics.app.screen.width;
                 }
             });
         }

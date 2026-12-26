@@ -78,7 +78,8 @@ class HighScoreManager {
             minigolf: [],
             'space-invaders': [],
             'circuit-breaker': [],
-            tidehold: []
+            tidehold: [],
+            'marble-noble': []
         };
     }
     

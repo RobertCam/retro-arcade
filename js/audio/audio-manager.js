@@ -470,7 +470,8 @@ class AudioManager {
         if (!this.ctx) await this.unlock();
         const ids = themeIds || [
             'lobby', 'breakout', 'jezzball', 'rivet-rage', 'tetris',
-            'mouse-pacman', 'minigolf', 'space-invaders', 'circuit-breaker', 'tidehold'
+            'mouse-pacman', 'minigolf', 'space-invaders', 'circuit-breaker', 'tidehold',
+            'marble-noble'
         ];
         await Promise.all(ids.map(async (id) => {
             for (const path of this.musicCandidatesFor(id)) {

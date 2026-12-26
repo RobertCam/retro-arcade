@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Retro Arcade</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <script type="importmap">
     {
@@ -15,179 +18,350 @@
     }
     </script>
 </head>
-<body>
+<body class="in-lobby">
     <div class="arcade-lobby">
+        <div class="arcade-ceiling" aria-hidden="true"></div>
         <header class="lobby-header">
             <div class="lobby-header-row">
-                <h1>🎮 RETRO ARCADE</h1>
+                <h1 class="neon-sign">RETRO ARCADE</h1>
                 <div class="audio-controls">
-                    <button id="music-mute-btn" class="mute-btn" aria-label="Mute music" title="Toggle music">🎵</button>
-                    <button id="mute-btn" class="mute-btn" aria-label="Mute" title="Toggle all sound">🔊</button>
+                    <button id="music-mute-btn" class="mute-btn music-mute-btn" aria-label="Mute music" title="Toggle music">🎵</button>
+                    <button id="mute-btn" class="mute-btn all-mute-btn" aria-label="Mute" title="Toggle all sound">🔊</button>
                 </div>
             </div>
-            <p>Choose your game • No quarters needed</p>
+            <p class="lobby-tagline">Step up to a cabinet • No quarters needed</p>
         </header>
-        
-        <main class="arcade-grid">
-            <div class="arcade-cabinet" data-game="breakout">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">NEON SHARDS</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/neon shards cover.png" alt="Neon Shards" class="cover-image">
-                    </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">TOP: <span id="breakout-score">0</span></div>
-                        <button class="scores-btn" data-game="breakout">SCORES</button>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="arcade-cabinet" data-game="jezzball">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">CONTAINMENT GRID</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/Containment Grid cover.png" alt="Containment Grid" class="cover-image">
-                    </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">TOP: <span id="jezzball-score">0</span></div>
-                        <button class="scores-btn" data-game="jezzball">SCORES</button>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="arcade-cabinet" data-game="rivet-rage">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">RIVET RAGE</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/Rise of the rivets cover.png" alt="Rivet Rage" class="cover-image">
-                    </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">TOP: <span id="rivet-rage-score">0</span></div>
-                        <button class="scores-btn" data-game="rivet-rage">SCORES</button>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="arcade-cabinet" data-game="tetris">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">TETRA STACK</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/Tetra Stack cover.png" alt="Tetra Stack" class="cover-image">
-                    </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">TOP: <span id="tetris-score">0</span></div>
-                        <button class="scores-btn" data-game="tetris">SCORES</button>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="arcade-cabinet" data-game="mouse-pacman">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">MOUSETRAP</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/mousetrap cover.png" alt="Mousetrap" class="cover-image">
-                    </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">TOP: <span id="mouse-pacman-score">0</span></div>
-                        <button class="scores-btn" data-game="mouse-pacman">SCORES</button>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="arcade-cabinet" data-game="minigolf">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">MINI GOLF</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/mini putt cover.png" alt="Mini Golf" class="cover-image">
-                    </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">BEST: <span id="minigolf-score">0</span></div>
-                        <button class="scores-btn" data-game="minigolf">SCORES</button>
-                    </div>
-                </div>
-            </div>
 
-            <div class="arcade-cabinet" data-game="space-invaders">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">STAR SIEGE</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/star siege cover.png" alt="Star Siege" class="cover-image"
-                             onerror="this.style.display='none';this.parentElement.style.background='linear-gradient(180deg,#000011 0%,#001133 60%,#003344 100%)'">
-                    </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">TOP: <span id="space-invaders-score">0</span></div>
-                        <button class="scores-btn" data-game="space-invaders">SCORES</button>
-                    </div>
-                </div>
+        <div class="player-dock" role="toolbar" aria-label="Arcade floor controls">
+            <button type="button" class="dock-nudge" id="lobby-prev" aria-label="Previous cabinet">◀</button>
+            <div class="dock-stick" aria-hidden="true"><span></span></div>
+            <div class="dock-readout">
+                <div class="dock-kicker">NOW PLAYING ON THE FLOOR</div>
+                <div class="dock-now" id="lobby-now">NEON SHARDS</div>
+                <div class="dock-hint">◀ ▶ walk • START to play</div>
             </div>
+            <button type="button" class="dock-start" id="lobby-start">START</button>
+            <button type="button" class="dock-nudge" id="lobby-next" aria-label="Next cabinet">▶</button>
+        </div>
 
-            <div class="arcade-cabinet" data-game="circuit-breaker">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">CIRCUIT BREAKER</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/circuit breaker cover.png" alt="Circuit Breaker" class="cover-image"
-                             onerror="this.style.display='none';this.parentElement.style.background='linear-gradient(180deg,#1a1c20 0%,#3a3e44 55%,#2a2e32 100%)'">
+        <main class="arcade-grid" id="arcade-floor">
+            <article class="arcade-cabinet is-selected" data-game="breakout" data-paint="neon" tabindex="0" aria-label="Play Neon Shards">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">NEON SHARDS</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/neon shards cover.png" alt="Neon Shards" class="cover-image">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
                     </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">TOP: <span id="circuit-breaker-score">0</span></div>
-                        <button class="scores-btn" data-game="circuit-breaker">SCORES</button>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
                     </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="breakout-score">0</span></div>
+                            <button class="scores-btn" data-game="breakout">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
                 </div>
-            </div>
+            </article>
 
-            <div class="arcade-cabinet" data-game="tidehold">
-                <div class="cabinet-marquee">
-                    <div class="marquee-text">TIDEHOLD</div>
-                </div>
-                <div class="cabinet-screen">
-                    <div class="game-cover-art">
-                        <img src="images/tidehold cover.jpg" alt="Tidehold" class="cover-image"
-                             onerror="this.style.display='none';this.parentElement.style.background='linear-gradient(180deg,#071820 0%,#0c4a55 55%,#1a3a40 100%)'">
+            <article class="arcade-cabinet" data-game="jezzball" data-paint="grid" tabindex="0" aria-label="Play Containment Grid">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">CONTAINMENT GRID</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/Containment Grid cover.png" alt="Containment Grid" class="cover-image">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
                     </div>
-                </div>
-                <div class="cabinet-controls">
-                    <div class="high-score-display">
-                        <div class="top-score">TOP: <span id="tidehold-score">0</span></div>
-                        <button class="scores-btn" data-game="tidehold">SCORES</button>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
                     </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="jezzball-score">0</span></div>
+                            <button class="scores-btn" data-game="jezzball">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
                 </div>
-            </div>
+            </article>
+
+            <article class="arcade-cabinet" data-game="rivet-rage" data-paint="rivet" tabindex="0" aria-label="Play Rivet Rage">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">RIVET RAGE</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/Rise of the rivets cover.png" alt="Rivet Rage" class="cover-image">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
+                    </div>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
+                    </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="rivet-rage-score">0</span></div>
+                            <button class="scores-btn" data-game="rivet-rage">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
+                </div>
+            </article>
+
+            <article class="arcade-cabinet" data-game="tetris" data-paint="tetra" tabindex="0" aria-label="Play Tetra Stack">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">TETRA STACK</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/Tetra Stack cover.png" alt="Tetra Stack" class="cover-image">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
+                    </div>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
+                    </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="tetris-score">0</span></div>
+                            <button class="scores-btn" data-game="tetris">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
+                </div>
+            </article>
+
+            <article class="arcade-cabinet" data-game="mouse-pacman" data-paint="mouse" tabindex="0" aria-label="Play Mousetrap">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">MOUSETRAP</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/mousetrap cover.png" alt="Mousetrap" class="cover-image">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
+                    </div>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
+                    </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="mouse-pacman-score">0</span></div>
+                            <button class="scores-btn" data-game="mouse-pacman">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
+                </div>
+            </article>
+
+            <article class="arcade-cabinet" data-game="minigolf" data-paint="putt" tabindex="0" aria-label="Play Mini Golf">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">MINI GOLF</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/mini putt cover.png" alt="Mini Golf" class="cover-image">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
+                    </div>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
+                    </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">BEST: <span id="minigolf-score">0</span></div>
+                            <button class="scores-btn" data-game="minigolf">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
+                </div>
+            </article>
+
+            <article class="arcade-cabinet" data-game="space-invaders" data-paint="siege" tabindex="0" aria-label="Play Star Siege">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">STAR SIEGE</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/star siege cover.png" alt="Star Siege" class="cover-image"
+                                     onerror="this.style.display='none';this.parentElement.style.background='linear-gradient(180deg,#000011 0%,#001133 60%,#003344 100%)'">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
+                    </div>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
+                    </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="space-invaders-score">0</span></div>
+                            <button class="scores-btn" data-game="space-invaders">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
+                </div>
+            </article>
+
+            <article class="arcade-cabinet" data-game="circuit-breaker" data-paint="circuit" tabindex="0" aria-label="Play Circuit Breaker">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">CIRCUIT BREAKER</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/circuit breaker cover.png" alt="Circuit Breaker" class="cover-image"
+                                     onerror="this.style.display='none';this.parentElement.style.background='linear-gradient(180deg,#1a1c20 0%,#3a3e44 55%,#2a2e32 100%)'">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
+                    </div>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
+                    </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="circuit-breaker-score">0</span></div>
+                            <button class="scores-btn" data-game="circuit-breaker">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
+                </div>
+            </article>
+
+            <article class="arcade-cabinet" data-game="marble-noble" data-paint="marble" tabindex="0" aria-label="Play Marble Noble">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">MARBLE NOBLE</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/marble noble cover.png" alt="Marble Noble" class="cover-image"
+                                     onerror="this.style.display='none';this.parentElement.style.background='radial-gradient(circle at 50% 42%,#f0c040 0 8%,#1d6fe8 9% 16%,#d7263d 17% 24%,#7a4a28 42%,#140e0a 100%)'">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
+                    </div>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
+                    </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="marble-noble-score">0</span></div>
+                            <button class="scores-btn" data-game="marble-noble">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
+                </div>
+            </article>
+
+            <article class="arcade-cabinet" data-game="tidehold" data-paint="tide" tabindex="0" aria-label="Play Tidehold">
+                <div class="upright">
+                    <div class="upright-crown" aria-hidden="true"><span class="speaker-grille"></span></div>
+                    <div class="cabinet-marquee"><div class="marquee-text">TIDEHOLD</div></div>
+                    <div class="upright-bezel">
+                        <div class="cabinet-screen">
+                            <div class="game-cover-art">
+                                <img src="images/tidehold cover.jpg" alt="Tidehold" class="cover-image"
+                                     onerror="this.style.display='none';this.parentElement.style.background='linear-gradient(180deg,#071820 0%,#0c4a55 55%,#1a3a40 100%)'">
+                            </div>
+                            <div class="crt-scanlines" aria-hidden="true"></div>
+                            <div class="crt-glare" aria-hidden="true"></div>
+                            <div class="attract-label">PRESS START</div>
+                        </div>
+                    </div>
+                    <div class="cabinet-deck" aria-hidden="true">
+                        <div class="joystick"><i></i></div>
+                        <div class="action-buttons"><i class="cab-btn btn-a"></i><i class="cab-btn btn-b"></i><i class="cab-btn btn-c"></i></div>
+                        <span class="start-lamp">START</span>
+                    </div>
+                    <div class="cabinet-controls">
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                        <div class="high-score-display">
+                            <div class="top-score">TOP: <span id="tidehold-score">0</span></div>
+                            <button class="scores-btn" data-game="tidehold">SCORES</button>
+                        </div>
+                        <div class="coin-door" aria-hidden="true"><span class="coin-slot"></span><span class="coin-return"></span></div>
+                    </div>
+                    <div class="cabinet-kick" aria-hidden="true"></div>
+                </div>
+            </article>
         </main>
-        
+
         <footer class="lobby-footer">
-            <p>High scores saved locally • Press ESC to return to lobby</p>
+            <p>High scores saved locally • ESC returns to the lobby</p>
         </footer>
     </div>
     
@@ -241,6 +415,7 @@
     
     <script src="js/utils.js"></script>
     <script src="js/animation.js"></script>
+    <script src="js/lobby.js"></script>
     
     <!-- Graphics system (load in dependency order) -->
     <script src="js/graphics/nes-effects.js"></script>
@@ -274,6 +449,7 @@
     <script src="js/games/circuit-breaker.js"></script>
     <script src="js/games/tidehold-maps.js"></script>
     <script src="js/games/tidehold.js"></script>
+    <script src="js/games/marble-noble.js"></script>
     <script src="js/main.js"></script>
 </body>
 </html>

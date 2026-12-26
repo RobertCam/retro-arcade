@@ -12,6 +12,7 @@ A lightweight, performant online retro arcade featuring classic games with moder
 - **Mousetrap** (Mouse Pac-Man) — 3D third-person maze chase with cats, cheese, and a classic mini-map
 - **Mini Putt** (Mini Golf) — 18-hole mouse-aim golf
 - **Tidehold** — Three.js coastal tower defense across Breakwater, Kelp Gate, and Abyssal Stair
+- **Marble Noble** — 3D glass-marble peg solitaire on cross, triangle, and French boards
 
 ## Features
 
@@ -20,7 +21,7 @@ A lightweight, performant online retro arcade featuring classic games with moder
 - Mobile-responsive lobby with touch controls in select games
 - PixiJS / Three.js WebGL rendering with procedural graphics and optional illustrated assets
 - Particle effects, screen shake, CRT overlay, and theme support
-- Procedural chiptune music + layered SFX via Web Audio API with mute toggle
+- Procedural chiptune music + layered SFX via Web Audio API with mute toggle in the lobby and in-game header
 
 ## Tech Stack
 
@@ -114,6 +115,16 @@ vercel
 - Waves auto-advance; maps chain after each shore is held
 - **P**: Pause
 - **R**: Return to menu
+
+### Marble Noble
+- **Click** a marble to lift it and choose the opening well, then jump marbles over a neighbor into an empty well
+- Cross and French boards jump straight up, down, left, or right. The triangle also jumps along its slopes
+- On the French Court, leaving the center empty cannot finish with one marble
+- **Drag** the table to orbit · **Scroll** to zoom
+- **1 / 2 / 3**: Classic Cross / Tavern Triangle / French Court
+- **Z**: Undo · **H**: Hint
+- **Space**: Classic opening / Pause
+- **P**: Pause · **R**: Choose a new opening
 
 ## Asset Pipeline
 

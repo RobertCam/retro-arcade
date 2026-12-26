@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', function() {
     initSpaceInvaders();
     initCircuitBreaker();
     initTidehold();
+    initMarbleNoble();
 
     highScoreManager.updateDisplay('breakout');
     highScoreManager.updateDisplay('jezzball');
@@ -55,14 +56,16 @@ document.addEventListener('DOMContentLoaded', function() {
     highScoreManager.updateDisplay('space-invaders');
     highScoreManager.updateDisplay('circuit-breaker');
     highScoreManager.updateDisplay('tidehold');
+    highScoreManager.updateDisplay('marble-noble');
 
     setupAudioControls();
     setupLobbyMusicOnGesture();
+    setupArcadeFloor();
 
     const arcadeCabinets = document.querySelectorAll('.arcade-cabinet');
     arcadeCabinets.forEach(cabinet => {
         cabinet.addEventListener('click', function(e) {
-            if (e.target.classList.contains('scores-btn')) return;
+            if (e.target.closest('.scores-btn')) return;
             // Don't start lobby music here — openGame switches to the game theme
             audioManager.unlock().then(() => {
                 audioManager.playSfx('click');
@@ -115,56 +118,68 @@ document.addEventListener('DOMContentLoaded', function() {
     setupInitialsInput();
 });
 
+function updateAudioButtonLabels() {
+    const muted = typeof audioManager !== 'undefined' && audioManager.isMuted();
+    const musicMuted = typeof audioManager !== 'undefined' && audioManager.isMusicMuted();
+
+    document.querySelectorAll('.all-mute-btn').forEach((btn) => {
+        btn.textContent = muted ? '🔇' : '🔊';
+        btn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+        btn.title = muted ? 'Unmute all sound' : 'Mute all sound';
+        btn.classList.toggle('is-off', muted);
+    });
+
+    document.querySelectorAll('.music-mute-btn').forEach((btn) => {
+        btn.textContent = musicMuted ? '🎶' : '🎵';
+        btn.setAttribute('aria-label', musicMuted ? 'Unmute music' : 'Mute music');
+        btn.title = musicMuted ? 'Unmute music' : 'Mute music';
+        btn.classList.toggle('is-off', musicMuted);
+    });
+}
+
 function setupAudioControls() {
-    const muteBtn = document.getElementById('mute-btn');
-    const musicMuteBtn = document.getElementById('music-mute-btn');
-    if (!muteBtn) return;
+    updateAudioButtonLabels();
 
-    const updateLabels = () => {
-        muteBtn.textContent = audioManager.isMuted() ? '🔇' : '🔊';
-        muteBtn.setAttribute('aria-label', audioManager.isMuted() ? 'Unmute' : 'Mute');
-        muteBtn.classList.toggle('is-off', audioManager.isMuted());
-        if (musicMuteBtn) {
-            musicMuteBtn.textContent = audioManager.isMusicMuted() ? '🎶' : '🎵';
-            musicMuteBtn.setAttribute(
-                'aria-label',
-                audioManager.isMusicMuted() ? 'Unmute music' : 'Mute music'
-            );
-            musicMuteBtn.classList.toggle('is-off', audioManager.isMusicMuted());
-        }
-    };
+    document.addEventListener('click', (e) => {
+        const musicBtn = e.target.closest('.music-mute-btn');
+        const muteBtn = e.target.closest('.all-mute-btn');
+        if (!musicBtn && !muteBtn) return;
 
-    updateLabels();
-    muteBtn.addEventListener('click', () => {
         audioManager.unlock().then(() => {
-            ensureLobbyAmbient();
-            audioManager.toggleMute();
-            updateLabels();
+            if (!isInGameView()) ensureLobbyAmbient();
+            if (musicBtn) audioManager.toggleMusicMute();
+            if (muteBtn) audioManager.toggleMute();
+            updateAudioButtonLabels();
             if (!audioManager.isMuted()) audioManager.playSfx('click');
         });
     });
-
-    if (musicMuteBtn) {
-        musicMuteBtn.addEventListener('click', () => {
-            audioManager.unlock().then(() => {
-                ensureLobbyAmbient();
-                audioManager.toggleMusicMute();
-                updateLabels();
-                if (!audioManager.isMuted()) audioManager.playSfx('click');
-            });
-        });
-    }
 }
 
-function showGameLoading() {
+function showGameLoading(gameName) {
     let overlay = document.getElementById('game-loading-overlay');
     if (!overlay) {
         overlay = document.createElement('div');
         overlay.id = 'game-loading-overlay';
         overlay.className = 'game-loading-overlay';
-        overlay.innerHTML = '<div class="loading-spinner"></div><p>Loading...</p>';
         document.body.appendChild(overlay);
     }
+
+    const title = gameName ? getGameTitle(gameName) : 'Game';
+    const marble = gameName === 'marble-noble';
+    overlay.classList.toggle('marble-noble-loading', marble);
+    overlay.innerHTML = marble
+        ? `
+            <div class="loading-marbles" aria-hidden="true">
+                <span></span><span></span><span></span>
+            </div>
+            <p class="loading-title">MARBLE NOBLE</p>
+            <p class="loading-sub">Setting the marbles...</p>
+        `
+        : `
+            <div class="loading-spinner"></div>
+            <p class="loading-title">${title}</p>
+            <p class="loading-sub">Loading...</p>
+        `;
     overlay.classList.add('active');
 }
 
@@ -183,7 +198,8 @@ function openGame(gameName) {
     if (existingContainer) existingContainer.remove();
 
     document.querySelector('.arcade-lobby').style.display = 'none';
-    showGameLoading();
+    document.body.classList.remove('in-lobby');
+    showGameLoading(gameName);
 
     if (typeof audioManager !== 'undefined') {
         // Stop lobby immediately (sync), then start game theme after unlock
@@ -202,6 +218,10 @@ function openGame(gameName) {
         <div class="game-header">
             <button id="back-btn" class="back-btn">← Back to Lobby</button>
             <h2 id="game-title">${getGameTitle(gameName)}</h2>
+            <div class="audio-controls game-audio-controls">
+                <button class="mute-btn music-mute-btn" aria-label="Mute music" title="Toggle music">🎵</button>
+                <button class="mute-btn all-mute-btn" aria-label="Mute" title="Toggle all sound">🔊</button>
+            </div>
         </div>
         <div class="game-content-wrapper">
             <canvas id="game-canvas" class="game-canvas" width="800" height="600"></canvas>
@@ -218,15 +238,20 @@ function openGame(gameName) {
 
     document.body.appendChild(gameContainer);
     document.getElementById('back-btn').addEventListener('click', closeGame);
+    updateAudioButtonLabels();
 
     initializeGame(gameName);
+
+    const loadStarted = Date.now();
+    const minLoadMs = 850;
 
     if (currentGameInstance) {
         let loadingHidden = false;
         const hideOnce = () => {
             if (loadingHidden) return;
             loadingHidden = true;
-            hideGameLoading();
+            const wait = Math.max(0, minLoadMs - (Date.now() - loadStarted));
+            setTimeout(hideGameLoading, wait);
         };
         currentGameInstance.onReady = hideOnce;
         if (currentGameInstance.isReady) hideOnce();
@@ -247,6 +272,7 @@ function closeGame() {
 
     hideGameLoading();
     document.querySelector('.arcade-lobby').style.display = 'flex';
+    document.body.classList.add('in-lobby');
 
     if (typeof audioManager !== 'undefined') {
         audioManager.stopMusic();
@@ -266,6 +292,7 @@ function closeGame() {
     highScoreManager.updateDisplay('space-invaders');
     highScoreManager.updateDisplay('circuit-breaker');
     highScoreManager.updateDisplay('tidehold');
+    highScoreManager.updateDisplay('marble-noble');
 }
 
 function getGameTitle(gameName) {
@@ -278,14 +305,15 @@ function getGameTitle(gameName) {
         'minigolf': 'Mini Golf',
         'space-invaders': 'Star Siege',
         'circuit-breaker': 'Circuit Breaker',
-        'tidehold': 'Tidehold'
+        'tidehold': 'Tidehold',
+        'marble-noble': 'Marble Noble'
     };
     return titles[gameName] || 'Game';
 }
 
 function getGameControls(gameName) {
     const controls = {
-        'breakout': 'Arrow Keys: Move paddle | Space: Start/Pause | P: Pause | 1-3: Difficulty',
+        'breakout': 'Arrow Keys: Move paddle | Space: Start/Pause | P: Pause | Catch MULTI / WIDE / LIFE capsules',
         'jezzball': 'Mouse: Draw lines | Control: Change line direction | Space: Start | R: Reset',
         'rivet-rage': 'Arrows/WASD: Move | Auto-aim fire | 1-3: Level-up pick | Space: Pause | R: Reset',
         'tetris': 'Arrow Keys: Move/Rotate | Down: Soft Drop | Space: Hard Drop | X: Rotate | P: Pause | R: Reset',
@@ -293,7 +321,8 @@ function getGameControls(gameName) {
         'minigolf': 'Mouse: Drag from ball to aim and set power | Release to shoot | Space: Start | P: Pause',
         'space-invaders': '← →: Move | Space: Fire | P: Pause | R: Restart',
         'circuit-breaker': 'Click: Rotate breaker | Arrows: Select | X/R: Rotate | Enter: Throw early | P: Pause',
-        'tidehold': 'Space: Start campaign / skip countdown | 1-3: Tower type | Click gold pad: Build | Select tower to specialize | P: Pause | R: Menu'
+        'tidehold': 'Space: Start campaign / skip countdown | 1-3: Tower type | Click gold pad: Build | Select tower to specialize | P: Pause | R: Menu',
+        'marble-noble': 'Click a marble to choose the opening | Jump into the empty well | Drag to orbit | 1-3: Board | Z: Undo | H: Hint | P: Pause | R: New opening'
     };
     return controls[gameName] || 'Check game instructions';
 }
@@ -331,6 +360,9 @@ function initializeGame(gameName) {
             break;
         case 'tidehold':
             currentGameInstance = new TideholdGame(canvas);
+            break;
+        case 'marble-noble':
+            currentGameInstance = new MarbleNobleGame(canvas);
             break;
     }
 
