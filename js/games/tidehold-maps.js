@@ -13,8 +13,8 @@ const TIDEHOLD_MAPS = [
         // Pulled back so the full shelf fits in frame
         camera: { x: 0, y: 26, z: 24, lookX: 0, lookY: 0, lookZ: 1.5, fov: 46 },
         atmosphere: 'open',
-        startingGold: 140,
-        lives: 20,
+        startingGold: 132,
+        lives: 16,
         paths: [
             [
                 { x: -14, z: -12 },
@@ -58,8 +58,8 @@ const TIDEHOLD_MAPS = [
         keyColor: 0xc8e8a0,
         camera: { x: 1, y: 28, z: 26, lookX: 0, lookY: 0, lookZ: 1.5, fov: 46 },
         atmosphere: 'kelp',
-        startingGold: 155,
-        lives: 18,
+        startingGold: 140,
+        lives: 14,
         paths: [
             [
                 { x: -12, z: -10 },
@@ -111,8 +111,8 @@ const TIDEHOLD_MAPS = [
         keyColor: 0x88aacc,
         camera: { x: 3, y: 28, z: 26, lookX: 0, lookY: 0, lookZ: 1.5, fov: 46 },
         atmosphere: 'abyss',
-        startingGold: 170,
-        lives: 16,
+        startingGold: 150,
+        lives: 12,
         paths: [
             [
                 { x: 10, z: -10 },
@@ -158,12 +158,12 @@ const TIDEHOLD_TOWERS = {
     beacon: {
         id: 'beacon',
         name: 'Beacon',
-        blurb: 'Lantern sniper — single-target light bolts',
+        blurb: 'Single-target light bolts',
         cost: 50,
         upgradeCost: 45,
-        range: 9,
-        fireRate: 0.85,
-        damage: 14,
+        range: 8.6,
+        fireRate: 0.9,
+        damage: 13,
         projectileSpeed: 28,
         color: 0xe8c878,
         emissive: 0xffaa44,
@@ -174,8 +174,8 @@ const TIDEHOLD_TOWERS = {
                 blurb: 'Harder, faster shots. Slightly less range.',
                 accent: 0xffcc66,
                 tiers: [
-                    { mult: { damage: 1.55, fireRate: 0.78, range: 0.9 }, add: {} },
-                    { mult: { damage: 2.15, fireRate: 0.62, range: 0.85 }, add: {} }
+                    { mult: { damage: 1.36, fireRate: 0.84, range: 0.92 }, add: {} },
+                    { mult: { damage: 1.68, fireRate: 0.72, range: 0.88 }, add: {} }
                 ]
             },
             flood: {
@@ -184,8 +184,8 @@ const TIDEHOLD_TOWERS = {
                 blurb: 'Wider reach. Bolts pierce extra foes.',
                 accent: 0xaaddff,
                 tiers: [
-                    { mult: { damage: 0.95, fireRate: 0.95, range: 1.3 }, add: { pierce: 1 } },
-                    { mult: { damage: 1.1, fireRate: 0.88, range: 1.5 }, add: { pierce: 2 } }
+                    { mult: { damage: 1.0, fireRate: 0.94, range: 1.24 }, add: { pierce: 1 } },
+                    { mult: { damage: 1.12, fireRate: 0.88, range: 1.4 }, add: { pierce: 2 } }
                 ]
             },
             prism: {
@@ -194,8 +194,8 @@ const TIDEHOLD_TOWERS = {
                 blurb: 'Chain to nearby enemies after the first hit.',
                 accent: 0xff88cc,
                 tiers: [
-                    { mult: { damage: 1.15, fireRate: 0.95, range: 1.05 }, add: { chain: 1, chainRange: 3.5 } },
-                    { mult: { damage: 1.35, fireRate: 0.9, range: 1.1 }, add: { chain: 2, chainRange: 4.5 } }
+                    { mult: { damage: 1.04, fireRate: 0.98, range: 1.02 }, add: { chain: 1, chainRange: 3.1 } },
+                    { mult: { damage: 1.12, fireRate: 0.94, range: 1.04 }, add: { chain: 2, chainRange: 3.6 } }
                 ]
             }
         }
@@ -203,15 +203,15 @@ const TIDEHOLD_TOWERS = {
     mortar: {
         id: 'mortar',
         name: 'Coral Mortar',
-        blurb: 'Lobbed splash orbs that slow',
+        blurb: 'Splash shots that slow',
         cost: 75,
         upgradeCost: 60,
-        range: 8,
-        fireRate: 1.5,
-        damage: 22,
-        splash: 2.8,
-        slow: 0.45,
-        slowDuration: 1.6,
+        range: 7.6,
+        fireRate: 1.55,
+        damage: 20,
+        splash: 2.55,
+        slow: 0.38,
+        slowDuration: 1.4,
         projectileSpeed: 12,
         color: 0xd46a7a,
         emissive: 0x44ffcc,
@@ -222,18 +222,18 @@ const TIDEHOLD_TOWERS = {
                 blurb: 'Bigger splash and longer slow.',
                 accent: 0x44ffcc,
                 tiers: [
-                    { mult: { damage: 1.1, splash: 1.45, slowDuration: 1.35, range: 1.05 }, add: { slow: 0.1 } },
-                    { mult: { damage: 1.25, splash: 1.85, slowDuration: 1.7, range: 1.1 }, add: { slow: 0.2 } }
+                    { mult: { damage: 1.08, splash: 1.28, slowDuration: 1.22, range: 1.04 }, add: { slow: 0.07 } },
+                    { mult: { damage: 1.16, splash: 1.5, slowDuration: 1.42, range: 1.08 }, add: { slow: 0.12 } }
                 ]
             },
             spire: {
                 id: 'spire',
                 name: 'Spire Shot',
-                blurb: 'Heavy single impact. Tiny splash.',
+                blurb: 'Heavy shots with a tighter splash.',
                 accent: 0xff6688,
                 tiers: [
-                    { mult: { damage: 1.7, splash: 0.45, fireRate: 0.85, range: 1.15 }, add: {} },
-                    { mult: { damage: 2.35, splash: 0.35, fireRate: 0.75, range: 1.25 }, add: {} }
+                    { mult: { damage: 1.62, splash: 0.86, fireRate: 0.82, range: 1.12 }, add: {} },
+                    { mult: { damage: 2.25, splash: 0.8, fireRate: 0.7, range: 1.2 }, add: {} }
                 ]
             },
             brine: {
@@ -242,8 +242,8 @@ const TIDEHOLD_TOWERS = {
                 blurb: 'Faster volleys. Moderate splash.',
                 accent: 0x88e0a0,
                 tiers: [
-                    { mult: { damage: 0.85, fireRate: 0.65, splash: 1.1, range: 1.0 }, add: {} },
-                    { mult: { damage: 0.95, fireRate: 0.5, splash: 1.2, range: 1.05 }, add: {} }
+                    { mult: { damage: 0.88, fireRate: 0.84, splash: 1.04, range: 1.0 }, add: {} },
+                    { mult: { damage: 0.92, fireRate: 0.72, splash: 1.08, range: 1.02 }, add: {} }
                 ]
             }
         }
@@ -251,13 +251,13 @@ const TIDEHOLD_TOWERS = {
     whirlpool: {
         id: 'whirlpool',
         name: 'Whirlpool',
-        blurb: 'Ground vortex — holds and shreds',
+        blurb: 'Holds and shreds nearby foes',
         cost: 65,
         upgradeCost: 55,
-        range: 4.5,
+        range: 4.25,
         fireRate: 0.35,
-        damage: 5,
-        hold: 0.55,
+        damage: 4.4,
+        hold: 0.5,
         color: 0x3a9aaa,
         emissive: 0x33eedd,
         branches: {
@@ -267,8 +267,8 @@ const TIDEHOLD_TOWERS = {
                 blurb: 'Wider pull. Slightly less damage.',
                 accent: 0x33eedd,
                 tiers: [
-                    { mult: { range: 1.4, damage: 0.9, hold: 1.25 }, add: {} },
-                    { mult: { range: 1.75, damage: 1.0, hold: 1.5 }, add: {} }
+                    { mult: { range: 1.3, damage: 1.0, hold: 1.18 }, add: {} },
+                    { mult: { range: 1.55, damage: 1.08, hold: 1.32 }, add: {} }
                 ]
             },
             riptide: {
@@ -277,8 +277,8 @@ const TIDEHOLD_TOWERS = {
                 blurb: 'Brutal DoT in a tighter well.',
                 accent: 0x4488ff,
                 tiers: [
-                    { mult: { range: 0.85, damage: 1.7, hold: 1.15 }, add: {} },
-                    { mult: { range: 0.8, damage: 2.4, hold: 1.35 }, add: {} }
+                    { mult: { range: 0.9, damage: 1.42, hold: 1.1 }, add: {} },
+                    { mult: { range: 0.86, damage: 1.75, hold: 1.22 }, add: {} }
                 ]
             },
             undertow: {
@@ -287,8 +287,8 @@ const TIDEHOLD_TOWERS = {
                 blurb: 'Slows everything nearby even at the edge.',
                 accent: 0xaa88ff,
                 tiers: [
-                    { mult: { range: 1.15, damage: 1.15, hold: 0.9 }, add: { auraSlow: 0.35, auraSlowDuration: 0.4 } },
-                    { mult: { range: 1.25, damage: 1.35, hold: 1.0 }, add: { auraSlow: 0.5, auraSlowDuration: 0.55 } }
+                    { mult: { range: 1.08, damage: 1.06, hold: 0.94 }, add: { auraSlow: 0.22, auraSlowDuration: 0.32 } },
+                    { mult: { range: 1.14, damage: 1.14, hold: 1.0 }, add: { auraSlow: 0.3, auraSlowDuration: 0.42 } }
                 ]
             }
         }
@@ -299,9 +299,9 @@ const TIDEHOLD_ENEMIES = {
     sailor: {
         id: 'sailor',
         name: 'Drowned Sailor',
-        hp: 40,
-        speed: 2.4,
-        reward: 8,
+        hp: 52,
+        speed: 2.5,
+        reward: 6,
         leakDamage: 1,
         scale: 1.25,
         color: 0x2a4a6a
@@ -309,9 +309,9 @@ const TIDEHOLD_ENEMIES = {
     crab: {
         id: 'crab',
         name: 'Reef Crab',
-        hp: 28,
-        speed: 4.2,
-        reward: 10,
+        hp: 38,
+        speed: 4.4,
+        reward: 7,
         leakDamage: 1,
         scale: 1.1,
         color: 0x8a6a3a
@@ -319,9 +319,9 @@ const TIDEHOLD_ENEMIES = {
     leviathan: {
         id: 'leviathan',
         name: 'Leviathan Spawn',
-        hp: 220,
-        speed: 1.35,
-        reward: 40,
+        hp: 300,
+        speed: 1.42,
+        reward: 26,
         leakDamage: 3,
         scale: 1.85,
         color: 0x1a2a3a
@@ -340,12 +340,13 @@ function tideholdWavesForMap(mapIndex) {
         { groups: [{ type: 'leviathan', count: 3, interval: 1.8 }, { type: 'crab', count: 16, interval: 0.35, delay: 0.5 }, { type: 'sailor', count: 18, interval: 0.35, delay: 2 }] }
     ];
 
-    const scale = 1 + mapIndex * 0.12;
-    return base.map((wave) => ({
+    const scale = 1 + mapIndex * 0.18;
+    return base.map((wave, index) => ({
         groups: wave.groups.map((g) => ({
             ...g,
             count: Math.round(g.count * (mapIndex === 0 ? 1 : scale)),
-            hpScale: scale
+            // Later waves on the same shore are tougher, not just more numerous
+            hpScale: scale * (1 + index * 0.11)
         }))
     }));
 }

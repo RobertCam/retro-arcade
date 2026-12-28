@@ -1,6 +1,21 @@
 // Main application logic
 let currentGameInstance = null;
 let lobbyAmbientStarted = false;
+const lobbyTitle = document.title;
+
+/** Public page slug for each game id. Matches /games/<slug> and seo-content.js. */
+const GAME_SLUGS = {
+    'breakout': 'neon-shards',
+    'rivet-rage': 'rivet-rage',
+    'tetris': 'tetra-stack',
+    'mouse-pacman': 'mousetrap',
+    'minigolf': 'mini-golf',
+    'marble-noble': 'marble-noble',
+    'space-invaders': 'star-siege',
+    'circuit-breaker': 'circuit-breaker',
+    'jezzball': 'containment-grid',
+    'tidehold': 'tidehold'
+};
 
 function isInGameView() {
     return !!document.querySelector('.game-container');
@@ -71,7 +86,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 audioManager.playSfx('click');
                 audioManager.preloadMusicThemes();
             });
-            openGame(this.dataset.game);
+            openGame(this.dataset.game, { syncUrl: 'push' });
         });
     });
 
@@ -94,7 +109,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (document.getElementById('scores-modal').classList.contains('active')) {
                 closeHighScores();
             } else if (document.querySelector('.game-container')) {
-                closeGame();
+                leaveGame();
             }
         }
 
@@ -116,16 +131,68 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('skip-score').addEventListener('click', () => highScoreManager.skipScore());
 
     setupInitialsInput();
+    window.addEventListener('popstate', onArcadePopState);
     openLinkedGame();
 });
 
+function gamePath(gameName) {
+    const slug = GAME_SLUGS[gameName];
+    return slug ? `/games/${slug}` : '/';
+}
+
+function gameShareUrl(gameName) {
+    return `${location.origin}${gamePath(gameName)}`;
+}
+
+function gameIdFromLocation() {
+    const play = new URLSearchParams(location.search).get('play');
+    if (play && GAME_SLUGS[play]) return play;
+    if (play) {
+        const fromSlug = Object.keys(GAME_SLUGS).find((id) => GAME_SLUGS[id] === play);
+        if (fromSlug) return fromSlug;
+    }
+
+    const match = location.pathname.match(/^\/games\/([^/]+)\/?$/);
+    if (!match) return null;
+    return Object.keys(GAME_SLUGS).find((id) => GAME_SLUGS[id] === match[1]) || null;
+}
+
+function syncGameLocation(gameName, mode) {
+    if (mode === 'none') return;
+    const path = gamePath(gameName);
+    const state = { arcade: 'game', game: gameName };
+    if (mode === 'replace' || location.pathname === path) history.replaceState(state, '', path);
+    else history.pushState(state, '', path);
+    document.title = `${getGameTitle(gameName)} | Retro Arcade`;
+}
+
+function syncLobbyLocation() {
+    history.replaceState({ arcade: 'lobby' }, '', '/');
+    document.title = lobbyTitle;
+}
+
 /** The pages in /games link here as /?play=<game>. */
 function openLinkedGame() {
-    const game = new URLSearchParams(location.search).get('play');
-    if (![...document.querySelectorAll('.game-tile')].some((tile) => tile.dataset.game === game)) return;
-    history.replaceState(null, '', '/');
+    const game = gameIdFromLocation();
+    if (!game) return;
     showGameLoading(game);
-    window.__threeReadyPromise.then(() => openGame(game));
+    window.__threeReadyPromise.then(() => openGame(game, { syncUrl: 'replace' }));
+}
+
+function onArcadePopState() {
+    const game = history.state?.arcade === 'game' ? history.state.game : gameIdFromLocation();
+    if (game && GAME_SLUGS[game]) {
+        if (document.querySelector('.game-container')?.dataset.game === game) return;
+        openGame(game, { syncUrl: 'none' });
+        return;
+    }
+    if (isInGameView()) closeGame({ syncUrl: false });
+    else document.title = lobbyTitle;
+}
+
+function leaveGame() {
+    closeGame({ syncUrl: false });
+    syncLobbyLocation();
 }
 
 function audioIcon(kind, off) {
@@ -206,11 +273,14 @@ function hideGameLoading() {
     if (overlay) overlay.classList.remove('active');
 }
 
-function openGame(gameName) {
+function openGame(gameName, { syncUrl = 'push' } = {}) {
+    if (!GAME_SLUGS[gameName]) return;
+
     if (currentGameInstance && typeof currentGameInstance.cleanup === 'function') {
         currentGameInstance.cleanup();
     }
     currentGameInstance = null;
+    closeHighScores();
 
     const existingContainer = document.querySelector('.game-container');
     if (existingContainer) existingContainer.remove();
@@ -254,14 +324,14 @@ function openGame(gameName) {
                     </div>
                 </div>
             </div>
-            <div class="play-deck" aria-hidden="true">
-                <div class="play-stick"><span></span></div>
-                <div class="play-btns"><i></i><i></i><i></i></div>
-                <div class="play-coin">25¢</div>
-            </div>
-            <div class="game-controls">
-                <div class="controls-info">
-                    <p id="controls-text">${getGameControls(gameName)}</p>
+            <div class="game-footer">
+                <button type="button" id="game-scores-btn" class="game-footer-btn">
+                    ${gameName === 'minigolf' ? 'Best score' : 'High scores'}
+                    <span id="game-top-score">${formatTopScore(gameName)}</span>
+                </button>
+                <div class="game-footer-share">
+                    <span class="game-share-path">${gamePath(gameName)}</span>
+                    <button type="button" id="game-share-btn" class="game-footer-btn">Share</button>
                 </div>
             </div>
             <div class="play-kick" aria-hidden="true"></div>
@@ -269,8 +339,14 @@ function openGame(gameName) {
     `;
 
     document.body.appendChild(gameContainer);
-    document.getElementById('back-btn').addEventListener('click', closeGame);
+    document.getElementById('back-btn').addEventListener('click', leaveGame);
+    document.getElementById('game-scores-btn').addEventListener('click', () => {
+        pauseGameForDialog();
+        showHighScores(gameName);
+    });
+    document.getElementById('game-share-btn').addEventListener('click', () => shareGame(gameName));
     updateAudioButtonLabels();
+    syncGameLocation(gameName, syncUrl);
 
     initializeGame(gameName);
 
@@ -293,11 +369,12 @@ function openGame(gameName) {
     }
 }
 
-function closeGame() {
+function closeGame({ syncUrl = true } = {}) {
     if (currentGameInstance && typeof currentGameInstance.cleanup === 'function') {
         currentGameInstance.cleanup();
     }
     currentGameInstance = null;
+    closeHighScores();
 
     const gameContainer = document.querySelector('.game-container');
     if (gameContainer) gameContainer.remove();
@@ -306,6 +383,7 @@ function closeGame() {
     document.querySelector('.arcade-lobby').style.display = 'flex';
     document.body.classList.remove('in-game');
     document.body.classList.add('in-lobby');
+    if (syncUrl) syncLobbyLocation();
 
     if (typeof audioManager !== 'undefined') {
         audioManager.stopMusic();
@@ -344,20 +422,43 @@ function getGameTitle(gameName) {
     return titles[gameName] || 'Game';
 }
 
-function getGameControls(gameName) {
-    const controls = {
-        'breakout': '← →: Move paddle | Space: Launch | P: Pause',
-        'jezzball': 'Click: Fire a wall | Right-click or Control: Turn the wall | Space: Start | P: Pause | R: Restart',
-        'rivet-rage': 'Arrows/WASD: Move | Auto-aim fire | 1-3: Level-up pick | Space: Pause | R: Reset',
-        'tetris': 'Arrow Keys: Move/Rotate | Down: Soft Drop | Space: Hard Drop | X: Rotate | P: Pause | R: Reset',
-        'mouse-pacman': '← → / A D: Turn | ↓ / S: Reverse | ↑ hold lane | Space: Start/Pause | P: Pause | R: Reset',
-        'minigolf': 'Mouse: Drag from ball to aim and set power | Release to shoot | Space: Start | P: Pause',
-        'space-invaders': '← →: Move | Space: Fire | P: Pause | R: Restart',
-        'circuit-breaker': 'Click: Rotate | Lever or Enter: Throw | Arrows + X/R: Keyboard | P: Pause',
-        'tidehold': 'Click a brass ring: Build | 1-3: Choose tower | Click a tower: Upgrade | Space: Next wave | P: Pause',
-        'marble-noble': 'Click a marble to choose the opening | Jump into the empty well | Drag to orbit | 1-3: Board | Z: Undo | H: Hint | P: Pause | R: New opening'
-    };
-    return controls[gameName] || 'Check game instructions';
+function formatTopScore(gameName) {
+    const topScore = highScoreManager.getTopScore(gameName);
+    return topScore > 0 ? Utils.formatScore(topScore) : '0';
+}
+
+function pauseGameForDialog() {
+    const game = currentGameInstance;
+    if (!game || game.gameState !== 'playing') return;
+    if (typeof game.togglePause === 'function') game.togglePause();
+    else game.gameState = 'paused';
+}
+
+async function shareGame(gameName) {
+    const url = gameShareUrl(gameName);
+    const button = document.getElementById('game-share-btn');
+    const title = getGameTitle(gameName);
+
+    if (navigator.share) {
+        try {
+            await navigator.share({ title, text: `Play ${title} on Retro Arcade`, url });
+            return;
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+        }
+    }
+
+    try {
+        await navigator.clipboard.writeText(url);
+        if (button) {
+            button.textContent = 'Copied';
+            setTimeout(() => {
+                if (button.isConnected) button.textContent = 'Share';
+            }, 1400);
+        }
+    } catch {
+        window.prompt('Copy this link', url);
+    }
 }
 
 function initializeGame(gameName) {
@@ -466,6 +567,7 @@ function setupTouchControlsForGame(gameName, game) {
 }
 
 function showHighScores(gameName) {
+    if (!gameName) return;
     const modal = document.getElementById('scores-modal');
     const title = document.getElementById('scores-game-title');
     const list = document.getElementById('scores-list');

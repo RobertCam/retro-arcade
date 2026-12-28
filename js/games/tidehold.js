@@ -349,6 +349,7 @@ class TideholdGame {
             speed: def.speed,
             baseSpeed: def.speed,
             slowTimer: 0,
+            slowAmount: 0,
             holdTimer: 0,
             reward: def.reward,
             leakDamage: def.leakDamage
@@ -361,10 +362,11 @@ class TideholdGame {
             const e = this.enemies[i];
             if (e.slowTimer > 0) {
                 e.slowTimer -= dt;
-                const factor = e._auraSlow ? (1 - e._auraSlow) : 0.45;
-                e.speed = e.baseSpeed * Math.max(0.2, factor);
+                const factor = 1 - Math.max(e.slowAmount || 0, e._auraSlow || 0);
+                e.speed = e.baseSpeed * Math.max(0.25, factor);
             } else {
                 e.speed = e.baseSpeed;
+                e.slowAmount = 0;
                 e._auraSlow = 0;
             }
             if (e.holdTimer > 0) {
@@ -589,7 +591,10 @@ class TideholdGame {
     applyDamageToEnemy(e, damage, opts = {}) {
         if (!e || e.hp <= 0) return;
         e.hp -= damage;
-        if (opts.slow > 0) e.slowTimer = Math.max(e.slowTimer, opts.slowDuration || 1);
+        if (opts.slow > 0) {
+            e.slowTimer = Math.max(e.slowTimer, opts.slowDuration || 1);
+            e.slowAmount = Math.max(e.slowAmount || 0, opts.slow);
+        }
         if (opts.chain > 0) {
             let left = opts.chain;
             let from = e;
@@ -685,7 +690,7 @@ class TideholdGame {
         if (this.spawnQueue.length > 0 || this.enemies.length > 0) return;
         this.waveActive = false;
         this.waveIndex += 1;
-        this.gold += 25 + this.waveIndex * 5;
+        this.gold += 18 + this.waveIndex * 3;
         this.score += 100 * this.waveIndex;
         if (typeof audioManager !== 'undefined') audioManager.playGameSfx('tidehold', 'waveClear');
 
@@ -702,8 +707,7 @@ class TideholdGame {
 
     setupInput() {
         this.keydownHandler = (e) => {
-            const nameEntryModal = document.getElementById('name-entry-modal');
-            if (nameEntryModal && nameEntryModal.classList.contains('active')) return;
+            if (arcadeDialogOpen()) return;
             const activeCanvas = document.getElementById('game-canvas');
             if (!activeCanvas || activeCanvas !== this.canvas) return;
 

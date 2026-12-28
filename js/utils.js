@@ -210,14 +210,23 @@ class HighScoreManager {
     }
     
     updateDisplay(game) {
+        const topScore = this.getTopScore(game);
+        const label = topScore > 0 ? Utils.formatScore(topScore) : '0';
         const element = document.getElementById(`${game}-score`);
-        if (element) {
-            const topScore = this.getTopScore(game);
-            // All games use score format (points), not time
-            element.textContent = topScore > 0 ? Utils.formatScore(topScore) : '0';
+        if (element) element.textContent = label;
+
+        const live = document.getElementById('game-top-score');
+        if (live && document.querySelector('.game-container')?.dataset.game === game) {
+            live.textContent = label;
         }
     }
 }
 
 // Initialize high score manager
 const highScoreManager = new HighScoreManager();
+
+/** True while a score dialog is covering the game. */
+function arcadeDialogOpen() {
+    return ['name-entry-modal', 'scores-modal'].some((id) =>
+        document.getElementById(id)?.classList.contains('active'));
+}

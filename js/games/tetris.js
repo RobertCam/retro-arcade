@@ -230,8 +230,7 @@ class TetrisGame {
 
     setupInput() {
         this.keydownHandler = (e) => {
-            const nameEntryModal = document.getElementById('name-entry-modal');
-            if (nameEntryModal && nameEntryModal.classList.contains('active')) return;
+            if (arcadeDialogOpen()) return;
             if (!this.isPreview) {
                 const activeCanvas = document.getElementById('game-canvas');
                 if (activeCanvas !== this.canvas) return;

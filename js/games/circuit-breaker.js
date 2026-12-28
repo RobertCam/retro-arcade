@@ -380,8 +380,7 @@ class CircuitBreakerGame {
 
     setupInput() {
         this.keydownHandler = (e) => {
-            const nameEntryModal = document.getElementById('name-entry-modal');
-            if (nameEntryModal?.classList.contains('active')) return;
+            if (arcadeDialogOpen()) return;
             if (document.getElementById('game-canvas') !== this.canvas) return;
 
             this.keys[e.code] = true;

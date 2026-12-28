@@ -252,8 +252,7 @@ class SpaceInvadersGame {
 
     setupInput() {
         this.keydownHandler = (e) => {
-            const nameEntryModal = document.getElementById('name-entry-modal');
-            if (nameEntryModal?.classList.contains('active')) return;
+            if (arcadeDialogOpen()) return;
 
             const activeCanvas = document.getElementById('game-canvas');
             if (activeCanvas !== this.canvas) return;

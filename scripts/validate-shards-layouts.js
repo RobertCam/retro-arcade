@@ -4,7 +4,8 @@
 const {
     SHARDS_STEEL,
     shardsBuildLevel,
-    shardsBumperCount
+    shardsBumperCount,
+    shardsHitTotal
 } = require('../js/games/shards-layouts.js');
 
 const cols = 9;
@@ -37,16 +38,25 @@ for (let level = 1; level <= 26; level++) {
         }
         lines.push(line);
     }
+    const hits = shardsHitTotal(grid);
     if (breakable.length < 8) fail(`level ${level} has only ${breakable.length} breakable bricks`);
     if (level === 1 && (steel > 0 || armor > 0 || name !== 'Wall')) fail('level 1 should be a plain wall');
+    if (level > 1 && hits <= shardsHitTotal(shardsBuildLevel(1, cols).grid)) fail(`level ${level} is no harder to clear than the opening wall`);
     if (level >= 5 && shardsBumperCount(level) < 1) fail(`level ${level} should have a bumper`);
-    if (level >= 9 && armor < 1) fail(`level ${level} should include armored bricks`);
-    console.log(`L${String(level).padStart(2, '0')} ${name.padEnd(10)} rows=${rows} bricks=${breakable.length} armor=${armor} steel=${steel} bumpers=${shardsBumperCount(level)}`);
+    if (level >= 5 && armor < 1) fail(`level ${level} should include armored bricks`);
+    console.log(`L${String(level).padStart(2, '0')} ${name.padEnd(10)} rows=${rows} bricks=${breakable.length} hits=${hits} armor=${armor} steel=${steel} bumpers=${shardsBumperCount(level)}`);
     console.log(lines.join('\n'));
     console.log('');
 }
 
 if (names.size < 10) fail(`only ${names.size} layout names across 26 levels`);
+
+let previousHits = 0;
+for (let level = 1; level <= 26; level++) {
+    const hits = shardsHitTotal(shardsBuildLevel(level, cols).grid);
+    if (level > 1 && hits <= previousHits) fail(`level ${level} is not harder to clear than level ${level - 1} (${hits} <= ${previousHits})`);
+    previousHits = hits;
+}
 
 const early = shardsBuildLevel(2, cols);
 const later = shardsBuildLevel(15, cols);

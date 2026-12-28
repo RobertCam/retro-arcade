@@ -1046,31 +1046,40 @@ class TideholdView {
         o.set('full', full, full ? `th-full ${s}` : '');
     }
 
-    /** Side panel: pictures of the towers, or of the upgrades for a chosen one. */
+    /** Side panel: pictures of the towers, with what each one does and what an upgrade changes. */
     panelHtml() {
         const g = this.game;
-        const card = (attr, img, name, cost, { on = false, key = '', icons = '', hint = '' } = {}) => `
+        const card = (attr, img, name, cost, { on = false, key = '', role = '', stats = '', hint = '' } = {}) => `
             <button ${attr} title="${hint}" class="th-card ${on ? 'on' : ''} ${g.gold < cost ? 'poor' : ''}">
                 <img src="${img}" alt="">${key ? `<kbd>${key}</kbd>` : ''}
-                <span><b>${name}</b><em>${TH_ICONS.coin}${cost}</em></span>${icons ? `<div>${icons}</div>` : ''}
+                <span><b>${name}</b>${role ? `<small>${role}</small>` : ''}<i>${stats}</i><em>${TH_ICONS.coin}${cost}</em></span>
             </button>`;
-        const pick = Object.values(TIDEHOLD_TOWERS).map((d, i) => card(`data-th-tower="${d.id}"`, this.art.towers[d.id], d.name.replace('Coral ', ''), d.cost, {
-            on: g.selectedTowerType === d.id, key: i + 1, hint: d.blurb, icons: TH_TRAITS[d.id].map((k) => TH_ICONS[k]).join('')
-        })).join('');
+        const pick = Object.values(TIDEHOLD_TOWERS).map((d, i) => {
+            const st = tideholdGetTowerStats({ type: d.id, level: 1 });
+            return card(`data-th-tower="${d.id}"`, this.art.towers[d.id], d.name.replace('Coral ', ''), d.cost, {
+                on: g.selectedTowerType === d.id, key: i + 1, role: d.blurb, stats: thStatLine(d.id, st), hint: `${d.name}. ${d.blurb}. ${thStatLine(d.id, st)}`
+            });
+        }).join('');
         const tower = g.towers.find((t) => t.id === g.selectedTowerId);
         let detail = '';
         if (tower) {
             const def = TIDEHOLD_TOWERS[tower.type];
             const st = tideholdGetTowerStats(tower);
-            const bar = (icon, v) => `<p>${TH_ICONS[icon]}<i style="--v:${Math.round(Math.min(1, v) * 100)}%"></i></p>`;
             const cost = def.upgradeCost * tower.level;
             const list = tower.level >= 3 ? [] : tower.branch ? [def.branches[tower.branch]] : Object.values(def.branches);
+            const nextLevel = tower.level + 1;
             detail = `<div class="th-detail">
                 <img src="${tower.branch ? this.art.branches[tower.branch] : this.art.towers[tower.type]}" alt="">
                 <div><b>${tower.branch ? def.branches[tower.branch].name : def.name}</b>
                 <s>${[1, 2, 3].map((n) => `<i class="${n <= tower.level ? 'on' : ''}"></i>`).join('')}</s>
-                ${bar('damage', st.damage / (tower.type === 'whirlpool' ? 12 : 52))}${bar('range', st.range / 13.5)}${tower.type === 'whirlpool' ? bar('hold', st.hold / 0.85) : bar('speed', (0.5 / st.fireRate) * 0.95)}</div></div>
-                ${list.length ? `<div class="th-ups">${list.map((b) => card(`data-th-branch="${b.id}"`, this.art.branches[b.id], b.name, cost, { hint: b.blurb, icons: TH_TRAITS[b.id].map((k) => TH_ICONS[k] + TH_ICONS.up).join('') })).join('')}</div>` : ''}`;
+                <small>${tower.branch ? def.branches[tower.branch].blurb : def.blurb}</small>
+                ${thStatRows(tower.type, st)}</div></div>
+                ${list.length ? `<div class="th-ups">${list.map((b) => {
+                    const next = tideholdGetTowerStats({ type: tower.type, level: nextLevel, branch: b.id });
+                    return card(`data-th-branch="${b.id}"`, this.art.branches[b.id], b.name, cost, {
+                        role: b.blurb, stats: thUpgradeLine(tower.type, st, next), hint: `${b.name}. ${b.blurb}. ${thUpgradeLine(tower.type, st, next)}`
+                    });
+                }).join('')}</div>` : '<p class="th-max">Fully upgraded</p>'}`;
         }
         return `<div class="th-panel"><div class="th-build">${pick}</div>${detail}</div>`;
     }
@@ -1084,6 +1093,60 @@ class TideholdView {
         ThreeKit.dispose(this.map);
         ThreeKit.dispose(this.live);
     }
+}
+
+const thNum = (n) => (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, '');
+
+/** One line of the numbers a tower actually uses. */
+function thStatLine(type, st) {
+    if (type === 'whirlpool') return `${thNum(st.damage * 3)} dmg/s · range ${thNum(st.range)} · hold ${thNum(st.hold)}s`;
+    const bits = [`${thNum(st.damage)} dmg`, `range ${thNum(st.range)}`, `${st.fireRate.toFixed(2)}s`];
+    if (st.splash) bits.push(`splash ${thNum(st.splash)}`);
+    if (st.slow) bits.push(`slow ${Math.round(st.slow * 100)}%`);
+    if (st.pierce) bits.push(`pierce ${st.pierce}`);
+    if (st.chain) bits.push(`chain ${st.chain}`);
+    return bits.join(' · ');
+}
+
+function thStatRows(type, st) {
+    const row = (icon, label, value) => `<p>${TH_ICONS[icon]}<span>${label}</span><b>${value}</b></p>`;
+    if (type === 'whirlpool') {
+        return row('damage', 'Damage', `${thNum(st.damage * 3)}/s`) + row('range', 'Range', thNum(st.range)) + row('hold', 'Hold', `${thNum(st.hold)}s`)
+            + (st.auraSlow ? row('slow', 'Slow', `${Math.round(st.auraSlow * 100)}%`) : '');
+    }
+    return row('damage', 'Damage', thNum(st.damage)) + row('range', 'Range', thNum(st.range)) + row('speed', 'Every', `${st.fireRate.toFixed(2)}s`)
+        + (st.splash ? row('splash', 'Splash', thNum(st.splash)) : '')
+        + (st.slow ? row('slow', 'Slow', `${Math.round(st.slow * 100)}% · ${thNum(st.slowDuration)}s`) : '')
+        + (st.pierce ? row('pierce', 'Pierce', st.pierce) : '')
+        + (st.chain ? row('chain', 'Chain', st.chain) : '');
+}
+
+/** What the upgrade changes, compared with the tower as it stands. */
+function thUpgradeLine(type, now, next) {
+    const parts = [];
+    const add = (label, a, b, suffix = '') => {
+        if (Math.abs(b - a) < 0.05 && a === b) return;
+        if (Math.abs(b - a) < 0.049) return;
+        parts.push(`${label} ${thNum(a)}${suffix}→${thNum(b)}${suffix}`);
+    };
+    if (type === 'whirlpool') {
+        add('dmg/s', now.damage * 3, next.damage * 3);
+        add('range', now.range, next.range);
+        add('hold', now.hold, next.hold, 's');
+    } else {
+        add('dmg', now.damage, next.damage);
+        add('range', now.range, next.range);
+        if (Math.abs(next.fireRate - now.fireRate) >= 0.01) parts.push(`every ${now.fireRate.toFixed(2)}s→${next.fireRate.toFixed(2)}s`);
+        if (next.splash) add('splash', now.splash, next.splash);
+    }
+    if (next.pierce > (now.pierce || 0)) parts.push(`pierce ${next.pierce}`);
+    if (next.chain > (now.chain || 0)) parts.push(`chain ${next.chain}`);
+    if (next.slow > (now.slow || 0)) parts.push(`slow ${Math.round(next.slow * 100)}%`);
+    if (next.slowDuration && Math.abs(next.slowDuration - (now.slowDuration || 0)) >= 0.05) {
+        parts.push(`lasts ${thNum(now.slowDuration)}s→${thNum(next.slowDuration)}s`);
+    }
+    if (next.auraSlow) parts.push(`slow ${Math.round(next.auraSlow * 100)}%`);
+    return parts.join(' · ');
 }
 
 /** What each tower or upgrade is good at, shown as icons. */

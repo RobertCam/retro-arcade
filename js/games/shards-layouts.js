@@ -215,18 +215,18 @@ function shardsLayoutSplit(rows, cols, level) {
 
 const SHARDS_LAYOUTS = [
     { id: 'wall', name: 'Wall', minRows: 5, build: shardsLayoutWall },
+    { id: 'split', name: 'Split', minRows: 6, build: shardsLayoutSplit },
+    { id: 'columns', name: 'Columns', minRows: 6, build: shardsLayoutColumns },
+    { id: 'fortress', name: 'Fortress', minRows: 6, build: shardsLayoutFortress },
+    { id: 'hourglass', name: 'Hourglass', minRows: 7, build: shardsLayoutHourglass },
+    { id: 'vault', name: 'Vault', minRows: 7, build: shardsLayoutVault },
+    { id: 'diamond', name: 'Diamond', minRows: 6, build: shardsLayoutDiamond },
     { id: 'pyramid', name: 'Pyramid', minRows: 5, build: shardsLayoutPyramid },
     { id: 'stripes', name: 'Stripes', minRows: 5, build: shardsLayoutStripes },
     { id: 'checker', name: 'Checker', minRows: 5, build: shardsLayoutChecker },
-    { id: 'columns', name: 'Columns', minRows: 6, build: shardsLayoutColumns },
-    { id: 'diamond', name: 'Diamond', minRows: 6, build: shardsLayoutDiamond },
-    { id: 'fortress', name: 'Fortress', minRows: 6, build: shardsLayoutFortress },
-    { id: 'islands', name: 'Islands', minRows: 6, build: shardsLayoutIslands },
-    { id: 'maze', name: 'Maze', minRows: 7, build: shardsLayoutMaze },
-    { id: 'hourglass', name: 'Hourglass', minRows: 7, build: shardsLayoutHourglass },
     { id: 'cross', name: 'Cross', minRows: 7, build: shardsLayoutCross },
-    { id: 'vault', name: 'Vault', minRows: 7, build: shardsLayoutVault },
-    { id: 'split', name: 'Split', minRows: 6, build: shardsLayoutSplit }
+    { id: 'islands', name: 'Islands', minRows: 6, build: shardsLayoutIslands },
+    { id: 'maze', name: 'Maze', minRows: 7, build: shardsLayoutMaze }
 ];
 
 function shardsLayoutForLevel(level) {
@@ -235,8 +235,33 @@ function shardsLayoutForLevel(level) {
 }
 
 function shardsRowCount(level, layout) {
-    const grown = Math.min(10, 5 + Math.floor((Math.max(1, level) - 1) / 2));
+    // One extra row each level until the field is full height.
+    const grown = Math.min(10, 5 + Math.max(0, (Math.max(1, level) | 0) - 1));
     return Math.min(10, Math.max(grown, layout.minRows || 5));
+}
+
+function shardsHitTotal(grid) {
+    let hits = 0;
+    for (let r = 0; r < grid.length; r++) {
+        for (let c = 0; c < grid[r].length; c++) {
+            const v = grid[r][c];
+            if (v > 0 && v < SHARDS_STEEL) hits += v;
+        }
+    }
+    return hits;
+}
+
+/** Hits needed to clear the level. Level 1 is the opening wall; every later level asks for more. */
+function shardsTargetHits(level, cols) {
+    const wall = 5 * Math.max(3, cols | 0);
+    if (level <= 1) return wall;
+    return wall + (level - 1) * 5;
+}
+
+function shardsMaxBrickHits(level) {
+    if (level < 2) return 1;
+    if (level < 5) return 2;
+    return 3;
 }
 
 function shardsHardenGrid(grid, level) {
@@ -271,6 +296,74 @@ function shardsHardenGrid(grid, level) {
     }
 }
 
+/**
+ * Keep the layout's shape, but never let a later level be a shorter clear than the one before.
+ * Spare hits come from tougher bricks first, then from filling holes from the bottom up.
+ */
+function shardsEscalateGrid(grid, level, target) {
+    if (level <= 1) return;
+    const maxHits = shardsMaxBrickHits(level);
+    const rows = grid.length;
+    const width = grid[0].length;
+
+    const breakableCells = () => {
+        const cells = [];
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < width; c++) {
+                const v = grid[r][c];
+                if (v > 0 && v < SHARDS_STEEL) cells.push([r, c, shardsHash(level + 41, r, c)]);
+            }
+        }
+        cells.sort((a, b) => a[2] - b[2]);
+        return cells;
+    };
+
+    let guard = 0;
+    while (shardsHitTotal(grid) < target && guard < rows * width * 4) {
+        guard++;
+        const cells = breakableCells().filter(([r, c]) => grid[r][c] < maxHits);
+        if (!cells.length) break;
+        const [r, c] = cells[guard % cells.length];
+        grid[r][c] += 1;
+    }
+
+    const holes = [];
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < width; c++) {
+            if (grid[r][c] === 0) holes.push([r, c, shardsHash(level + 73, r, c)]);
+        }
+    }
+    // Fill lower rows first so the silhouette stays readable at the top.
+    holes.sort((a, b) => b[0] - a[0] || a[2] - b[2]);
+    for (const [r, c] of holes) {
+        if (shardsHitTotal(grid) >= target) break;
+        grid[r][c] = 1;
+    }
+
+    guard = 0;
+    while (shardsHitTotal(grid) < target && guard < rows * width * 4) {
+        guard++;
+        const cells = breakableCells().filter(([r, c]) => grid[r][c] < maxHits);
+        if (!cells.length) break;
+        const [r, c] = cells[guard % cells.length];
+        grid[r][c] += 1;
+    }
+
+    // Steel layouts can run out of breakable hits. Turn surplus steel into cores.
+    const steel = [];
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < width; c++) {
+            if (grid[r][c] === SHARDS_STEEL) steel.push([r, c, shardsHash(level + 91, r, c)]);
+        }
+    }
+    steel.sort((a, b) => a[2] - b[2]);
+    for (const [r, c] of steel) {
+        if (shardsHitTotal(grid) >= target) break;
+        if (shardsCount(grid, (v) => v === SHARDS_STEEL) <= 2) break;
+        grid[r][c] = maxHits;
+    }
+}
+
 function shardsEnsureBreakable(grid) {
     const breakable = () => shardsCount(grid, (v) => v > 0 && v < SHARDS_STEEL);
     if (breakable() >= 8) return;
@@ -288,10 +381,16 @@ function shardsEnsureBreakable(grid) {
 
 function shardsBuildLevel(level, cols) {
     const safeCols = Math.max(3, cols | 0);
-    const layout = safeCols < 5 ? SHARDS_LAYOUTS[0] : shardsLayoutForLevel(level);
-    const rows = shardsRowCount(level, layout);
-    const grid = layout.build(rows, safeCols, level);
-    if (safeCols >= 5) shardsHardenGrid(grid, level);
+    const safeLevel = Math.max(1, level | 0);
+    const layout = safeCols < 5 ? SHARDS_LAYOUTS[0] : shardsLayoutForLevel(safeLevel);
+    const rows = shardsRowCount(safeLevel, layout);
+    const grid = layout.build(rows, safeCols, safeLevel);
+    if (safeCols >= 5) shardsHardenGrid(grid, safeLevel);
+    if (safeCols >= 5 && safeLevel > 1) {
+        const previousHits = shardsHitTotal(shardsBuildLevel(safeLevel - 1, safeCols).grid);
+        const target = Math.max(shardsTargetHits(safeLevel, safeCols), previousHits + 3);
+        shardsEscalateGrid(grid, safeLevel, target);
+    }
     shardsEnsureBreakable(grid);
     return { name: layout.name, id: layout.id, rows, cols: safeCols, grid };
 }
@@ -315,6 +414,8 @@ if (typeof module !== 'undefined' && module.exports) {
         shardsBumperCount,
         shardsBumpersDrift,
         shardsLayoutForLevel,
-        shardsRowCount
+        shardsRowCount,
+        shardsHitTotal,
+        shardsTargetHits
     };
 }

@@ -149,7 +149,7 @@ const GAMES = [
         controls: [['Click or tap a ring', 'Build a tower'], ['1, 2, 3', 'Choose a tower type'], ['Click or tap a tower', 'Upgrade it'], ['Space', 'Start, or call the next wave'], ['P', 'Pause'], ['R', 'Return to the menu']],
         faq: [
             ['How long is the Tidehold campaign?', 'There are three maps with eight waves each, for 24 waves in total.'],
-            ['Which tower should I build first?', 'The Beacon. It is the cheapest tower at 50 gold, and a new game starts with 120.']
+            ['Which tower should I build first?', 'The Beacon. It is the cheapest tower at 50 gold, and a new game starts with 132.']
         ]
     }
 ];

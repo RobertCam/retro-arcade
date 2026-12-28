@@ -871,8 +871,7 @@ class MinigolfGame {
     // ── Input ───────────────────────────────────────────────────────
 
     inputBlocked() {
-        const modal = document.getElementById('name-entry-modal');
-        return modal?.classList.contains('active') || document.getElementById('game-canvas') !== this.canvas;
+        return arcadeDialogOpen() || document.getElementById('game-canvas') !== this.canvas;
     }
 
     setupInput() {

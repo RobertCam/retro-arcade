@@ -94,7 +94,7 @@ class JezzballGame {
     // ── Input ───────────────────────────────────────────────────────
 
     isActive() {
-        if (document.getElementById('name-entry-modal')?.classList.contains('active')) return false;
+        if (arcadeDialogOpen()) return false;
         return document.getElementById('game-canvas') === this.canvas;
     }
 
