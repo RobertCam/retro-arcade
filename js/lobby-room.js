@@ -50,7 +50,7 @@ class ArcadeRoom {
         this.pointer = { x: 0, y: 0 };
         this.focus = 0;
         this.roomLights = [];
-        this.maxRatio = 1.75;
+        this.maxRatio = (typeof isTouchPlay === 'function' && isTouchPlay()) ? 1.35 : 1.75;
         this.slowTime = this.slowFrames = 0;
         this.homeZ = 4; // until the first resize; the lobby is hidden when a link opens a game directly
 

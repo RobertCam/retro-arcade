@@ -988,6 +988,45 @@ class BreakoutGame {
         
         document.addEventListener('keydown', this.keydownHandler);
         document.addEventListener('keyup', this.keyupHandler);
+
+        if (this.isPreview) return;
+        this.pointerDrag = false;
+        this.pointerDownHandler = (e) => {
+            if (arcadeDialogOpen()) return;
+            if (document.getElementById('game-canvas') !== this.canvas) return;
+            if (this.gameState === 'menu' || this.gameState === 'gameOver') {
+                this.startGame();
+                return;
+            }
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
+            }
+            if (this.gameState === 'serve') {
+                this.launch();
+                return;
+            }
+            if (this.gameState !== 'playing') return;
+            this.pointerDrag = true;
+            this.canvas.setPointerCapture?.(e.pointerId);
+            this.movePaddleToClientX(e.clientX);
+            if (this.timedPower.catch > 0) this.releaseCaughtBalls(true);
+        };
+        this.pointerMoveHandler = (e) => {
+            if (!this.pointerDrag || this.gameState !== 'playing') return;
+            this.movePaddleToClientX(e.clientX);
+        };
+        this.pointerUpHandler = () => { this.pointerDrag = false; };
+        this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
+        this.canvas.addEventListener('pointermove', this.pointerMoveHandler);
+        this.canvas.addEventListener('pointerup', this.pointerUpHandler);
+        this.canvas.addEventListener('pointercancel', this.pointerUpHandler);
+        this.canvas.style.touchAction = 'none';
+    }
+
+    movePaddleToClientX(clientX) {
+        const p = canvasPoint(this.canvas, clientX, 0);
+        this.paddle.x = Math.max(0, Math.min(this.width - this.paddle.width, p.x - this.paddle.width / 2));
     }
     
     generateBackgroundPattern() {
@@ -2079,15 +2118,15 @@ class BreakoutGame {
         let html = '';
         if (s === 'menu') {
             const row = Object.entries(this.powerUpTypes).map(([type, d]) => `<div style="--c:${d.color}">${icon(type, d.color)}<b>${d.label}</b></div>`).join('');
-            html = `<h1>NEON<br>SHARDS</h1><div class="ns-powers">${row}</div><div class="go-start">PRESS SPACE</div>`;
+            html = `<h1>NEON<br>SHARDS</h1><div class="ns-powers">${row}</div><div class="go-start">${startLabel()}</div>`;
         } else if (s === 'serve') {
             const level = this.serveReason === 'level';
             html = `${level ? `<small>LEVEL ${this.level} · ${(this.layoutName || 'WALL').toUpperCase()}</small><h2>${this.currentTheme.name.toUpperCase()}</h2>` : `<h2 class="lost">BALL LOST</h2><div class="ns-hearts">${hearts(this.lives)}</div>`}
-                <div class="go-start">SPACE TO LAUNCH</div>`;
+                <div class="go-start">${startLabel('launch')}</div>`;
         } else if (s === 'paused') {
             html = '<h2>PAUSED</h2>';
         } else if (s === 'gameOver') {
-            html = `<h2 class="lost">GAME OVER</h2><h3>${Utils.formatScore(this.score)}</h3><div class="go-start">PLAY AGAIN</div>`;
+            html = `<h2 class="lost">GAME OVER</h2><h3>${Utils.formatScore(this.score)}</h3><div class="go-start">${startLabel('again')}</div>`;
         }
         o.set('screen', html, html ? `ns-screen ${s}` : '');
 
@@ -2209,6 +2248,12 @@ class BreakoutGame {
         }
         if (this.keyupHandler) {
             document.removeEventListener('keyup', this.keyupHandler);
+        }
+        if (this.pointerDownHandler) this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+        if (this.pointerMoveHandler) this.canvas.removeEventListener('pointermove', this.pointerMoveHandler);
+        if (this.pointerUpHandler) {
+            this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+            this.canvas.removeEventListener('pointercancel', this.pointerUpHandler);
         }
         if (this.touchControls) {
             this.touchControls.destroy();

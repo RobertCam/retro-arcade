@@ -122,25 +122,32 @@ class JezzballGame {
             const p = this.view?.pointer(e.clientX, e.clientY);
             if (p) this.mouse = p;
         };
-        this.mousemoveHandler = track;
-        this.mousedownHandler = (e) => {
+        this.pointerMoveHandler = track;
+        this.pointerDownHandler = (e) => {
             if (!this.isActive()) return;
+            if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
             track(e);
-            // A Mac control-click arrives as a left press too, but Control already flips the line
-            if (e.button === 0 && !e.ctrlKey) {
-                if (this.gameState !== 'playing') this.advance();
-                else if (!this.isDrawing) this.startWall(this.mouse.x, this.mouse.y);
-            } else if (e.button === 2 && this.gameState === 'playing') {
-                this.flipDirection();
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
             }
+            // A Mac control-click arrives as a left press too, but Control already flips the line
+            if (e.button === 2) {
+                if (this.gameState === 'playing') this.flipDirection();
+                return;
+            }
+            if (e.ctrlKey) return;
+            if (this.gameState !== 'playing') this.advance();
+            else if (!this.isDrawing) this.startWall(this.mouse.x, this.mouse.y);
         };
         this.contextmenuHandler = (e) => e.preventDefault();
 
         document.addEventListener('keydown', this.keydownHandler);
         document.addEventListener('keyup', this.keyupHandler);
-        this.canvas.addEventListener('mousemove', this.mousemoveHandler);
-        this.canvas.addEventListener('mousedown', this.mousedownHandler);
+        this.canvas.addEventListener('pointermove', this.pointerMoveHandler);
+        this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
         this.canvas.addEventListener('contextmenu', this.contextmenuHandler);
+        this.canvas.style.touchAction = 'none';
     }
 
     flipDirection() {
@@ -657,9 +664,13 @@ class JezzballGame {
         this.isDestroyed = true;
         document.removeEventListener('keydown', this.keydownHandler);
         document.removeEventListener('keyup', this.keyupHandler);
-        this.canvas.removeEventListener('mousemove', this.mousemoveHandler);
-        this.canvas.removeEventListener('mousedown', this.mousedownHandler);
+        this.canvas.removeEventListener('pointermove', this.pointerMoveHandler);
+        this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
         this.canvas.removeEventListener('contextmenu', this.contextmenuHandler);
+        if (this.touchControls) {
+            this.touchControls.destroy();
+            this.touchControls = null;
+        }
         if (this.tickerCallback) this.graphics.getTicker().remove(this.tickerCallback);
         this.graphics.stop();
         this.view?.destroy();

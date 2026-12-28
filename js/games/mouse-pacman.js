@@ -483,6 +483,45 @@ class MousePacmanGame {
 
         document.addEventListener('keydown', this.keydownHandler);
         document.addEventListener('keyup', this.keyupHandler);
+
+        if (this.isPreview) return;
+        this.gesture = null;
+        this.pointerDownHandler = (e) => {
+            if (arcadeDialogOpen()) return;
+            if (document.getElementById('game-canvas') !== this.canvas) return;
+            if (this.gameState === 'menu' || this.gameState === 'gameOver') {
+                this.startGame();
+                return;
+            }
+            if (this.gameState === 'intro') {
+                this.gameState = 'ready';
+                this.readyTimer = 0;
+                this.view?.snap();
+                return;
+            }
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
+            }
+            if (this.gameState !== 'playing' && this.gameState !== 'ready') return;
+            this.gesture = { x: e.clientX, y: e.clientY };
+            this.canvas.setPointerCapture?.(e.pointerId);
+        };
+        this.pointerUpHandler = (e) => {
+            const g = this.gesture;
+            this.gesture = null;
+            if (!g || (this.gameState !== 'playing' && this.gameState !== 'ready')) return;
+            const dx = e.clientX - g.x;
+            const dy = e.clientY - g.y;
+            if (Math.hypot(dx, dy) < 24) return;
+            if (Math.abs(dx) > Math.abs(dy)) this.turnMouse(dx < 0 ? -1 : 1);
+            else if (dy > 0) this.turnMouse(2);
+            else this.mouse.nextDirection = this.mouse.direction;
+        };
+        this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
+        this.canvas.addEventListener('pointerup', this.pointerUpHandler);
+        this.canvas.addEventListener('pointercancel', this.pointerUpHandler);
+        this.canvas.style.touchAction = 'none';
     }
 
     /**
@@ -1094,6 +1133,15 @@ class MousePacmanGame {
 
         if (this.keydownHandler) document.removeEventListener('keydown', this.keydownHandler);
         if (this.keyupHandler) document.removeEventListener('keyup', this.keyupHandler);
+        if (this.pointerDownHandler) this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+        if (this.pointerUpHandler) {
+            this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+            this.canvas.removeEventListener('pointercancel', this.pointerUpHandler);
+        }
+        if (this.touchControls) {
+            this.touchControls.destroy();
+            this.touchControls = null;
+        }
     }
 }
 

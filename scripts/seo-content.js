@@ -15,7 +15,7 @@ const SITE = {
     faq: [
         ['Is Retro Arcade free?', 'Yes. All ten games are free to play in full, and you do not need an account.'],
         ['Do I need to download anything?', 'No. The games run in a web browser with WebGL, which current versions of Chrome, Safari, Firefox and Edge support.'],
-        ['Which games work on a phone or tablet?', 'Neon Shards, Tetra Stack and Rivet Rage show on-screen buttons on touch devices. Mini Golf, Circuit Breaker, Tidehold and Marble Noble are played by tapping or dragging. Mousetrap and Star Siege need a keyboard, and Containment Grid is best with a mouse.'],
+        ['Which games work on a phone or tablet?', 'All ten games work on a phone or tablet. Drag, tap, swipe, or use the on-screen controls. Menus start with a tap, and a pause button sits in the game header.'],
         ['Are my high scores saved?', 'Yes. The top ten scores for each game are stored in your browser on your device. They are not shared online, and clearing your browser data removes them.'],
         ['Which game should I try first?', 'For quick action, try Neon Shards or Star Siege. For puzzles, try Tetra Stack, Circuit Breaker or Marble Noble. For a longer game with strategy, try Tidehold or Rivet Rage.']
     ]
@@ -29,10 +29,10 @@ const GAMES = [
         summary: 'Neon Shards is a free online brick breaker. Bounce the ball off your paddle, smash every brick, and catch power-ups as they fall.',
         play: 'You start with three lives. Launch the ball, keep it above the paddle, and clear the bricks to reach the next level. Each level uses a new brick layout. Later levels add armored bricks, steel blocks and bumpers. Some bricks drop a power-up capsule, which you collect by touching it with the paddle.',
         points: ['Brick layouts change every level', 'Armored bricks take more than one hit', 'Steel blocks and bumpers bounce the ball', 'Multi Ball adds two extra balls', 'Fireball burns through bricks', 'Laser Paddle fires shots upward', 'Catch holds the ball so you can aim', 'Floor Shield saves one missed ball'],
-        controls: [['Left and right arrows', 'Move the paddle'], ['Space', 'Start, or launch the ball'], ['P', 'Pause']],
+        controls: [['Left and right arrows, or drag', 'Move the paddle'], ['Space or tap', 'Start, or launch the ball'], ['P', 'Pause']],
         faq: [
             ['Is Neon Shards like Breakout?', 'Yes. It follows the same idea as Breakout and Arkanoid: a paddle, a ball and a wall of bricks. It adds eight power-ups.'],
-            ['Can I play Neon Shards on a phone?', 'Yes. On-screen buttons appear on touch devices.']
+            ['Can I play Neon Shards on a phone?', 'Yes. Drag your finger to move the paddle, then tap to launch the ball.']
         ]
     },
     {
@@ -42,7 +42,7 @@ const GAMES = [
         summary: 'Rivet Rage is a free top-down survival shooter. Your weapons aim and fire on their own, so you focus on moving, dodging and choosing upgrades.',
         play: 'Pick one of six workers, then survive waves of goons across six factory sectors. Defeated enemies give experience. Each time you level up, choose one of the upgrades on offer. After three waves a lift opens to the next sector.',
         points: ['Six starting characters with different strengths', 'Nine weapons, from the Rivet Gun to the Rail Riveter', 'Carry up to four weapons at once', 'Hazards include conveyor belts, molten channels, steam vents and explosive barrels'],
-        controls: [['Arrow keys or WASD', 'Move'], ['1, 2, 3', 'Choose an upgrade'], ['Shift or E', 'Dash, once you have Jet Boots'], ['Space or P', 'Pause'], ['R', 'Restart']],
+        controls: [['Arrow keys, WASD, or the on-screen stick', 'Move'], ['1, 2, 3 or tap a card', 'Choose an upgrade'], ['Shift, E, or DASH', 'Dash, once you have Jet Boots'], ['Space or P', 'Pause'], ['R', 'Restart']],
         faq: [
             ['Is Rivet Rage like Vampire Survivors?', 'Yes, in its basic loop. Weapons fire automatically and you build your character through level-up choices. Rivet Rage is smaller and runs in the browser.'],
             ['Does Rivet Rage end?', 'No. Runs are endless, and you play until you run out of health.']
@@ -55,7 +55,7 @@ const GAMES = [
         summary: 'Tetra Stack is a free online falling block puzzle. Rotate and place four-square pieces to fill complete rows and clear them.',
         play: 'Pieces fall one at a time. Fill a row from edge to edge to clear it, and clear several rows at once for a higher score. The level goes up every ten lines, and the pieces fall faster. The game ends when the stack reaches the top.',
         points: ['A ghost piece shows where the current piece will land', 'The next piece is always visible', 'Speed increases every ten lines', 'The scenery changes as you level up'],
-        controls: [['Left and right arrows', 'Move the piece'], ['Up arrow, X or Z', 'Rotate'], ['Down arrow', 'Soft drop'], ['Space', 'Hard drop'], ['P', 'Pause'], ['R', 'Restart']],
+        controls: [['Left and right arrows, swipe, or buttons', 'Move the piece'], ['Up arrow, X, Z, tap, or rotate button', 'Rotate'], ['Down arrow, swipe down, or button', 'Soft drop'], ['Space, swipe up, or drop button', 'Hard drop'], ['P', 'Pause'], ['R', 'Restart']],
         faq: [
             ['Is Tetra Stack the same as Tetris?', 'No. It is an independent falling block game in the same style as Tetris, and is not affiliated with it.'],
             ['How do I score more in Tetra Stack?', 'Leave one column open and clear several rows at once. Clearing rows together is worth more than clearing them one at a time.']
@@ -68,10 +68,10 @@ const GAMES = [
         summary: 'Mousetrap is a free 3D maze chase seen from behind the mouse. Eat all the cheese in the maze while the cats hunt you.',
         play: 'The mouse always runs forward, so you steer by choosing turns. Eat every piece of cheese to finish the level. Power pieces make the cats run from you for about eight seconds, and you can catch them for points. You have three lives.',
         points: ['Third-person 3D view with a top-down mini-map', 'Two cats on the first level and three after that', 'Two maze layouts that alternate', 'Rooms include a library, kitchen, toy room and attic'],
-        controls: [['Left and right arrows, or A and D', 'Turn'], ['Down arrow or S', 'Reverse'], ['Up arrow or W', 'Cancel a queued turn'], ['Space', 'Start or pause'], ['P', 'Pause'], ['R', 'Restart']],
+        controls: [['Left and right arrows, A and D, swipe, or buttons', 'Turn'], ['Down arrow, S, swipe down, or reverse button', 'Reverse'], ['Up arrow or W', 'Cancel a queued turn'], ['Space or tap', 'Start or pause'], ['P', 'Pause'], ['R', 'Restart']],
         faq: [
             ['Is Mousetrap like Pac-Man?', 'Yes. The rules are similar to Pac-Man, but you play in 3D from behind the mouse and use a mini-map to see the whole maze.'],
-            ['Can I play Mousetrap on a phone?', 'Not at the moment. Mousetrap needs a keyboard.']
+            ['Can I play Mousetrap on a phone?', 'Yes. Use the turn buttons, or swipe left, right, or down.']
         ]
     },
     {
@@ -94,7 +94,7 @@ const GAMES = [
         summary: 'Marble Noble is a free 3D peg solitaire game played with glass marbles. Jump marbles over each other until only one is left.',
         play: 'Choose a marble to remove, which leaves the first empty well. Then jump one marble over a neighbor into an empty well, and the marble you jumped is removed. The game ends when no jumps remain, and the goal is to finish with a single marble.',
         points: ['Classic Cross has 33 wells', 'Tavern Triangle has 15 wells and allows jumps along its slopes', 'French Court has 37 wells', 'Undo and hints are available'],
-        controls: [['Click or tap', 'Choose a marble, then where it lands'], ['Drag', 'Rotate the table'], ['Scroll', 'Zoom'], ['1, 2, 3', 'Choose a board'], ['Z', 'Undo'], ['H', 'Hint'], ['P', 'Pause'], ['R', 'Choose a new opening']],
+        controls: [['Click or tap', 'Choose a marble, then where it lands'], ['Drag', 'Rotate the table'], ['Scroll or pinch', 'Zoom'], ['1, 2, 3', 'Choose a board'], ['Z', 'Undo'], ['H', 'Hint'], ['P', 'Pause'], ['R', 'Choose a new opening']],
         faq: [
             ['Can peg solitaire always be finished with one marble?', 'It depends on the board and the opening. On the 33-hole cross, any opening can finish with one marble. On the 37-hole French board, starting with the center empty cannot.'],
             ['Which board is best for beginners?', 'Tavern Triangle. With only 15 wells, a game is short and easier to plan.']
@@ -107,10 +107,10 @@ const GAMES = [
         summary: 'Star Siege is a free retro space shooter. Hold the line against rows of marching aliens while they shoot back and dive at your ship.',
         play: 'Each wave has 55 aliens in five rows. Shoot them all before they reach you, and use the four bunkers as cover while they last. Aliens speed up as their numbers fall, and later waves are faster. You have three lives.',
         points: ['55 aliens in every wave', 'Some aliens leave formation and dive through the bunkers', 'Bunkers break apart as they are hit', 'A UFO crosses the top of the screen for bonus points'],
-        controls: [['Left and right arrows', 'Move the ship'], ['Space', 'Fire'], ['P', 'Pause'], ['R', 'Restart']],
+        controls: [['Left and right arrows, or drag', 'Move the ship'], ['Space, tap, or FIRE', 'Fire'], ['P', 'Pause'], ['R', 'Restart']],
         faq: [
             ['Is Star Siege like Space Invaders?', 'Yes. It keeps the marching rows, bunkers and UFO of Space Invaders, and adds aliens that break away and dive.'],
-            ['Can I play Star Siege on a phone?', 'Not at the moment. Star Siege needs a keyboard.']
+            ['Can I play Star Siege on a phone?', 'Yes. Drag to move the ship. Holding the screen or the FIRE button shoots.']
         ]
     },
     {
@@ -133,7 +133,7 @@ const GAMES = [
         summary: 'Containment Grid is a free arcade puzzle about trapping bouncing balls. Build walls to shrink the space they can move in.',
         play: 'Click to fire a wall across the field. If a ball hits the wall while it is still growing, you lose a life. Seal off 75% of the field within 60 seconds to clear the level. Each new level adds another ball.',
         points: ['Two balls on the first level, plus one more each level', '60 seconds per level', 'Start with three lives', 'Walls can run across or up and down'],
-        controls: [['Click', 'Fire a wall'], ['Right-click or Control', 'Turn the wall'], ['Space', 'Start'], ['P', 'Pause'], ['R', 'Restart']],
+        controls: [['Click or tap', 'Fire a wall'], ['Right-click, Control, or TURN', 'Turn the wall'], ['Space or tap', 'Start'], ['P', 'Pause'], ['R', 'Restart']],
         faq: [
             ['Is Containment Grid like JezzBall?', 'Yes. It uses the same idea as JezzBall, the 1992 Windows game: build walls, avoid the balls and fill 75% of the field.'],
             ['What is a good strategy?', 'Fire walls when the balls are moving away, and close off small sections first so each wall finishes quickly.']

@@ -27,7 +27,7 @@ No. The games run in a web browser with WebGL, which current versions of Chrome,
 
 ### Which games work on a phone or tablet?
 
-Neon Shards, Tetra Stack and Rivet Rage show on-screen buttons on touch devices. Mini Golf, Circuit Breaker, Tidehold and Marble Noble are played by tapping or dragging. Mousetrap and Star Siege need a keyboard, and Containment Grid is best with a mouse.
+All ten games work on a phone or tablet. Drag, tap, swipe, or use the on-screen controls. Menus start with a tap, and a pause button sits in the game header.
 
 ### Are my high scores saved?
 

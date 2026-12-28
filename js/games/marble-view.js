@@ -634,7 +634,7 @@ class MarbleView {
         const at = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
         if (!at) return null;
         let best = null;
-        let dist = 0.72;
+        let dist = isTouchPlay() ? 0.98 : 0.72;
         this.game.cells.forEach((cell) => {
             const p = this.game.cellWorld(cell.r, cell.c);
             const d = Math.hypot(at.x - p.x, at.z - p.z);
@@ -779,6 +779,7 @@ class MarbleView {
         else if (act === 'again') g.startGame(g.variantId);
         else if (act === 'boards') g.showMenu();
         else if (act === 'classic') g.beginOpening(g.classicOpeningKey());
+        else if (act === 'resume') g.togglePause();
         return undefined;
     }
 
@@ -803,13 +804,13 @@ class MarbleView {
         const dead = s === 'playing' && g.moves === 0 && !g.openingCanFinish();
         o.set('note', dead ? '<div class="mn-note">This opening can\'t end with one</div>' : '', 'mn-low');
         let full = '';
-        const next = '<button class="go-click go-start" data-act="again">PRESS SPACE</button>';
+        const next = `<button class="go-click go-start" data-act="again">${startLabel()}</button>`;
         if (s === 'menu') {
             const cards = Object.values(g.variants()).map((v, i) => `
                 <button class="go-click mn-card ${v.id === g.variantId ? 'on' : ''}" data-board="${v.id}"><img src="${this.art[v.id]}" alt=""><b>${v.name}</b><span>${i + 1}</span></button>`).join('');
             full = `<h1>MARBLE NOBLE</h1><div class="mn-cards">${cards}</div>`;
         } else if (s === 'setup') full = '<h3>Lift out one marble</h3><button class="go-click go-start" data-act="classic">CLASSIC START</button>';
-        else if (s === 'paused') full = '<h2>PAUSED</h2><kbd>P</kbd>';
+        else if (s === 'paused') full = `<h2>PAUSED</h2><button class="go-click go-start" data-act="resume">${isTouchPlay() ? 'TAP TO RESUME' : 'P'}</button>`;
         else if (s === 'won') full = `<h2>SOLVED!</h2><h4>${Utils.formatScore(g.score)}</h4>${next}`;
         else if (s === 'stuck') full = `<h2>${g.remaining} LEFT</h2>${next}`;
         o.set('full', full, full ? `mn-full ${s}` : '');

@@ -116,6 +116,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (e.code === 'Enter' && document.getElementById('name-entry-modal').classList.contains('active')) {
             highScoreManager.saveScoreWithName();
         }
+
+        if (e.code === 'KeyP' && isInGameView()) setTimeout(updatePauseButton, 0);
     });
 
     document.getElementById('scores-modal').addEventListener('click', function(e) {
@@ -312,6 +314,7 @@ function openGame(gameName, { syncUrl = 'push' } = {}) {
                 <button id="back-btn" class="back-btn">LOBBY</button>
                 <h2 id="game-title">${getGameTitle(gameName)}</h2>
                 <div class="audio-controls game-audio-controls">
+                    <button type="button" id="pause-btn" class="pause-btn" aria-label="Pause" title="Pause">❚❚</button>
                     <button class="mute-btn music-mute-btn" aria-label="Mute music" title="Toggle music"></button>
                     <button class="mute-btn all-mute-btn" aria-label="Mute" title="Toggle all sound"></button>
                 </div>
@@ -340,6 +343,10 @@ function openGame(gameName, { syncUrl = 'push' } = {}) {
 
     document.body.appendChild(gameContainer);
     document.getElementById('back-btn').addEventListener('click', leaveGame);
+    document.getElementById('pause-btn')?.addEventListener('click', () => {
+        pauseOrResumeCurrentGame();
+        updatePauseButton();
+    });
     document.getElementById('game-scores-btn').addEventListener('click', () => {
         pauseGameForDialog();
         showHighScores(gameName);
@@ -370,6 +377,10 @@ function openGame(gameName, { syncUrl = 'push' } = {}) {
 }
 
 function closeGame({ syncUrl = true } = {}) {
+    if (currentGameInstance?.touchControls) {
+        currentGameInstance.touchControls.destroy();
+        currentGameInstance.touchControls = null;
+    }
     if (currentGameInstance && typeof currentGameInstance.cleanup === 'function') {
         currentGameInstance.cleanup();
     }
@@ -429,9 +440,32 @@ function formatTopScore(gameName) {
 
 function pauseGameForDialog() {
     const game = currentGameInstance;
-    if (!game || game.gameState !== 'playing') return;
+    if (!game) return;
+    if (game.gameState !== 'playing' && game.gameState !== 'waveClear' && game.gameState !== 'ready') return;
+    pauseOrResumeCurrentGame(true);
+}
+
+function pauseOrResumeCurrentGame(pauseOnly = false) {
+    const game = currentGameInstance;
+    if (!game) return;
+    const pausable = game.gameState === 'playing' || game.gameState === 'paused' || game.gameState === 'waveClear' || game.gameState === 'ready';
+    if (!pausable) return;
+    if (pauseOnly && game.gameState === 'paused') return;
     if (typeof game.togglePause === 'function') game.togglePause();
-    else game.gameState = 'paused';
+    else if (game.gameState === 'paused') {
+        game.gameState = game.waveActive || game.enemies?.length ? 'playing' : (game.intermissionTimer != null && !game.waveActive ? 'waveClear' : 'playing');
+    } else {
+        game.gameState = 'paused';
+    }
+}
+
+function updatePauseButton() {
+    const button = document.getElementById('pause-btn');
+    if (!button) return;
+    const paused = currentGameInstance?.gameState === 'paused';
+    button.textContent = paused ? '▶' : '❚❚';
+    button.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    button.title = paused ? 'Resume' : 'Pause';
 }
 
 async function shareGame(gameName) {
@@ -500,68 +534,102 @@ function initializeGame(gameName) {
             break;
     }
 
-    if (currentGameInstance && shouldShowTouchControls()) {
+    if (currentGameInstance) {
         setupTouchControlsForGame(gameName, currentGameInstance);
+        updatePauseButton();
     }
 }
 
 function setupTouchControlsForGame(gameName, game) {
     const wrapper = document.querySelector('.game-content-wrapper');
-    if (!wrapper) return;
+    if (!wrapper || !shouldShowTouchControls()) return;
 
     if (gameName === 'breakout') {
         game.touchControls = new TouchControls(wrapper, 'breakout');
         game.touchControls.on('onDown', (action) => {
-            if (action === 'left') game.keys['ArrowLeft'] = true;
-            if (action === 'right') game.keys['ArrowRight'] = true;
-            if (action === 'action') {
-                if (game.gameState === 'menu' || game.gameState === 'gameOver') game.startGame();
-                else if (game.gameState === 'serve') game.launch();
-                else game.togglePause();
+            if (action !== 'action') return;
+            if (game.gameState === 'menu' || game.gameState === 'gameOver') game.startGame();
+            else if (game.gameState === 'serve') game.launch();
+            else if (game.gameState === 'playing') game.releaseCaughtBalls?.(true);
+        });
+    }
+
+    if (gameName === 'space-invaders') {
+        game.touchControls = new TouchControls(wrapper, 'shooter');
+        game.touchControls.on('onDown', (action) => {
+            if (action !== 'fire') return;
+            if (game.gameState === 'menu' || game.gameState === 'gameOver') game.startGame();
+            else if (game.gameState === 'playing') {
+                game.touchFiring = true;
+                game.firePlayerBullet();
             }
         });
         game.touchControls.on('onUp', (action) => {
-            if (action === 'left') game.keys['ArrowLeft'] = false;
-            if (action === 'right') game.keys['ArrowRight'] = false;
+            if (action === 'fire') game.touchFiring = false;
         });
     }
 
     if (gameName === 'tetris') {
         game.touchControls = new TouchControls(wrapper, 'tetris');
+        const playOrStart = (fn) => {
+            if (game.gameState === 'menu' || game.gameState === 'gameOver') game.startGame();
+            else fn();
+        };
         game.touchControls.on('onDown', (action) => {
-            if (action === 'left') game.keys['ArrowLeft'] = true;
-            if (action === 'right') game.keys['ArrowRight'] = true;
-            if (action === 'down') game.keys['ArrowDown'] = true;
-            if (action === 'rotate') game.keys['KeyX'] = true;
-            if (action === 'hardDrop') game.hardDrop();
+            playOrStart(() => {
+                if (action === 'left') game.movePiece(-1, 0);
+                if (action === 'right') game.movePiece(1, 0);
+                if (action === 'down') game.softDrop();
+                if (action === 'rotate') game.rotatePiece(1);
+                if (action === 'hardDrop') game.hardDrop();
+            });
         });
-        game.touchControls.on('onUp', (action) => {
-            if (action === 'left') game.keys['ArrowLeft'] = false;
-            if (action === 'right') game.keys['ArrowRight'] = false;
-            if (action === 'down') game.keys['ArrowDown'] = false;
-            if (action === 'rotate') game.keys['KeyX'] = false;
+        game.touchControls.on('onRepeat', (action) => {
+            if (action === 'left') game.movePiece(-1, 0);
+            if (action === 'right') game.movePiece(1, 0);
+            if (action === 'down') game.softDrop();
         });
     }
 
     if (gameName === 'rivet-rage') {
-        game.touchControls = new TouchControls(wrapper, 'arena');
-        game.touchControls.on('onDown', (action) => {
-            if (action === 'left') game.keys['ArrowLeft'] = true;
-            if (action === 'right') game.keys['ArrowRight'] = true;
-            if (action === 'up') game.keys['ArrowUp'] = true;
-            if (action === 'down') game.keys['ArrowDown'] = true;
-            if (action === 'action') {
-                if (game.gameState === 'menu' || game.gameState === 'gameOver') game.startGame();
-                else if (game.gameState === 'playing') game.gameState = 'paused';
-                else if (game.gameState === 'paused') game.gameState = 'playing';
-                else if (game.gameState === 'levelup') game.pickCard(0);
-            }
+        game.stickX = 0;
+        game.stickY = 0;
+        game.touchControls = new TouchControls(wrapper, 'stick');
+        game.touchControls.on('onStick', (stick) => {
+            game.stickX = stick.x;
+            game.stickY = stick.y;
         });
-        game.touchControls.on('onUp', (action) => {
-            if (action === 'left') game.keys['ArrowLeft'] = false;
-            if (action === 'right') game.keys['ArrowRight'] = false;
-            if (action === 'up') game.keys['ArrowUp'] = false;
-            if (action === 'down') game.keys['ArrowDown'] = false;
+        game.touchControls.on('onDown', (action) => {
+            if (action === 'dash') game.tryDash();
+        });
+    }
+
+    if (gameName === 'mouse-pacman') {
+        game.touchControls = new TouchControls(wrapper, 'maze');
+        game.touchControls.on('onDown', (action) => {
+            if (game.gameState === 'menu' || game.gameState === 'gameOver') {
+                game.startGame();
+                return;
+            }
+            if (game.gameState === 'intro') {
+                game.gameState = 'ready';
+                game.readyTimer = 0;
+                game.view?.snap();
+                return;
+            }
+            if (game.gameState !== 'playing' && game.gameState !== 'ready') return;
+            if (action === 'left') game.turnMouse(-1);
+            if (action === 'right') game.turnMouse(1);
+            if (action === 'reverse') game.turnMouse(2);
+        });
+    }
+
+    if (gameName === 'jezzball') {
+        game.touchControls = new TouchControls(wrapper, 'jezz');
+        game.touchControls.on('onDown', (action) => {
+            if (action !== 'flip') return;
+            if (game.gameState !== 'playing') game.advance();
+            else game.flipDirection();
         });
     }
 }

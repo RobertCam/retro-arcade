@@ -748,7 +748,7 @@ class RivetView {
 
         let html = '';
         if (s === 'menu') {
-            html = `<div class="rr-title"><h1><span>RIVET</span><span>RAGE</span></h1><div class="go-start">PRESS SPACE</div></div>`;
+            html = `<div class="rr-title"><h1><span>RIVET</span><span>RAGE</span></h1><div class="go-start">${startLabel()}</div></div>`;
         } else if (s === 'pickrun') {
             html = `<div class="rr-runs">${RR_RUNS.map((r, i) => {
                 const powers2 = { sprinter: 'dash', foreman: 'pulseShield', sawbones: 'ricochet', loader: 'magnetPulse', sparkie: 'damage' }[r.id];

@@ -14,6 +14,11 @@ body {
     overflow-x: hidden;
 }
 
+body.in-game {
+    overscroll-behavior: none;
+    touch-action: manipulation;
+}
+
 /* Game Container */
 .game-content-wrapper {
     display: flex;
@@ -308,10 +313,15 @@ body {
     object-fit: contain;
 }
 
-/* Tidehold HUD must never steal canvas clicks (children default to pointer-events:auto) */
+/* Tidehold HUD must never steal canvas clicks, except start / next-wave controls */
 #tidehold-overlay,
 #tidehold-overlay * {
     pointer-events: none !important;
+}
+#tidehold-overlay .go-click,
+#tidehold-overlay .th-next {
+    pointer-events: auto !important;
+    cursor: pointer;
 }
 
 /* Audio controls (lobby and in-game) */
@@ -431,61 +441,133 @@ body {
 /* Touch controls */
 .touch-controls {
     display: none;
-    position: absolute;
-    bottom: 12px;
-    left: 12px;
-    right: 12px;
-    gap: 8px;
+    position: relative;
     z-index: 100;
     pointer-events: none;
+    width: 100%;
+    min-height: 0;
 }
 
 .touch-btn {
     pointer-events: auto;
-    background: rgba(0, 255, 255, 0.15);
-    border: 2px solid rgba(0, 255, 255, 0.6);
-    border-radius: 12px;
+    background: rgba(8, 16, 28, 0.72);
+    border: 2px solid rgba(180, 230, 255, 0.7);
+    border-radius: 14px;
     color: #fff;
-    font-size: 1.4rem;
-    min-width: 56px;
-    min-height: 56px;
+    font: 800 1.05rem/1 'Trebuchet MS', sans-serif;
+    min-width: 58px;
+    min-height: 58px;
+    padding: 0 12px;
     cursor: pointer;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
+    touch-action: none;
 }
 
-.touch-btn:active {
-    background: rgba(0, 255, 255, 0.4);
+.touch-btn:active,
+.touch-btn.is-held {
+    background: rgba(80, 190, 255, 0.45);
 }
 
-.touch-controls .touch-left,
-.touch-controls .touch-right {
+.touch-wide { min-width: 120px; letter-spacing: 0.08em; }
+.touch-fire, .touch-dash, .touch-flip {
+    min-width: 92px;
+    letter-spacing: 0.06em;
+}
+
+.touch-cluster {
+    display: flex;
+    gap: 10px;
+    pointer-events: none;
+}
+
+.touch-stick-pad {
+    pointer-events: auto;
+    position: relative;
+    flex: 0 0 128px;
+    width: 128px;
+    height: 128px;
+    border-radius: 50%;
+    border: 2px solid rgba(180, 230, 255, 0.55);
+    background: rgba(8, 16, 28, 0.55);
+    touch-action: none;
+}
+
+.touch-dash {
+    margin-left: auto;
+}
+
+.touch-stick-knob {
     position: absolute;
-    bottom: 0;
+    left: 50%;
+    top: 50%;
+    width: 54px;
+    height: 54px;
+    margin: -27px 0 0 -27px;
+    border-radius: 50%;
+    background: rgba(120, 210, 255, 0.7);
+    box-shadow: 0 0 16px rgba(80, 180, 255, 0.45);
 }
 
-.touch-controls .touch-left { left: 0; }
-.touch-controls .touch-right { left: 72px; }
-
-.touch-controls .touch-down { position: absolute; bottom: 0; left: 144px; }
-.touch-controls .touch-up { position: absolute; bottom: 64px; left: 72px; }
-.touch-controls .touch-rotate { position: absolute; bottom: 0; right: 72px; }
-.touch-controls .touch-action,
-.touch-controls .touch-hardDrop {
-    position: absolute;
-    bottom: 0;
-    right: 0;
+.pause-btn {
+    display: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 2px solid #0a0a0c;
+    border-radius: 4px;
+    background: #1a1610;
+    color: #f2e6b8;
+    font-size: 0.85rem;
+    cursor: pointer;
 }
 
-/* Responsive */
-@media (max-width: 768px) {
-    .touch-controls {
-        display: block;
-        height: 72px;
-    }
+html.is-touch-play .pause-btn,
+html.is-touch-play .touch-controls {
+    display: flex;
+}
 
+html.is-touch-play .touch-controls {
+    align-self: stretch;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 4px 2px;
+    min-height: 76px;
+}
+
+html.is-touch-play .touch-controls.is-idle {
+    opacity: 0;
+    pointer-events: none;
+    min-height: 0;
+    height: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+html.is-touch-play .touch-breakout,
+html.is-touch-play .touch-shooter,
+html.is-touch-play .touch-jezz {
+    justify-content: flex-end;
+}
+
+html.is-touch-play .touch-maze {
+    justify-content: center;
+    gap: 16px;
+}
+
+html.is-touch-play .game-canvas,
+html.is-touch-play .game-canvas.three-canvas {
+    touch-action: none;
+}
+
+/* Compact game chrome on phones and touch tablets */
+@media (max-width: 900px), (pointer: coarse) {
     .game-header {
-        padding: 12px;
+        padding: 10px 12px;
+        padding-top: max(10px, env(safe-area-inset-top));
         gap: 8px;
     }
 
@@ -498,10 +580,7 @@ body {
         justify-content: flex-start;
         align-items: center;
         overflow: auto;
-    }
-
-    .play-monitor {
-        padding: 10px 8px 8px;
+        padding-bottom: max(8px, env(safe-area-inset-bottom));
     }
 
     .play-cab-shell {
@@ -511,16 +590,63 @@ body {
 
     .play-monitor {
         margin: 0;
-        padding: 12px;
+        padding: 10px 8px 8px;
     }
 
     .game-canvas,
-    .game-canvas.three-canvas {
-        width: min(100%, calc(100vw - 48px));
-        height: auto;
-        max-width: min(100%, calc(100vw - 48px));
-        max-height: calc(100dvh - 230px);
+    .game-canvas.three-canvas,
+    .game-canvas.fit-canvas {
+        width: min(100%, calc(100vw - 28px)) !important;
+        height: auto !important;
+        max-width: min(100%, calc(100vw - 28px));
+        max-height: calc(100dvh - 248px);
     }
+
+    html.is-touch-play .game-canvas,
+    html.is-touch-play .game-canvas.three-canvas,
+    html.is-touch-play .game-canvas.fit-canvas {
+        max-height: calc(100dvh - 300px);
+    }
+
+    .game-stats-panel:not(.th-side) {
+        order: -1;
+        align-self: stretch;
+        width: min(100%, 420px);
+        min-width: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+        gap: 6px 10px;
+        padding: 8px 10px;
+    }
+
+    .game-stats-panel:not(.th-side) .stats-content {
+        display: contents;
+    }
+
+    .stats-content .stat-item {
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
+    .stats-content .stat-label { font-size: 10px; margin-bottom: 2px; }
+    .stats-content .stat-value { font-size: 15px; }
+
+    .game-stats-panel.th-side {
+        width: min(100%, 520px);
+        min-width: 0;
+        max-height: 28dvh;
+        display: block;
+    }
+
+    .th-build {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .th-card { min-height: 0; }
+    .th-card img { width: 48px; min-height: 64px; }
+    .th-card span { padding: 6px; font-size: 12px; }
+    .th-card small, .th-card span > i { display: none; }
 
     .game-share-path {
         display: none;
@@ -532,12 +658,15 @@ body {
 
     .game-footer {
         padding: 8px 14px;
+        padding-bottom: max(8px, env(safe-area-inset-bottom));
     }
 
     .game-footer-btn {
         font-size: 0.42rem;
         padding: 7px 8px;
     }
+
+    .play-kick { display: none; }
 }
 
 /* ── In-canvas HUD and menu layer (js/graphics/game-overlay.js) ── */
@@ -700,6 +829,18 @@ body {
     width: min(1120px, calc(100vw - 360px), calc((100dvh - 160px) * 4 / 3)) !important;
     height: auto !important;
     image-rendering: auto;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+    .game-canvas.fit-canvas {
+        width: min(100%, calc(100vw - 28px)) !important;
+        max-width: min(100%, calc(100vw - 28px));
+        max-height: calc(100dvh - 248px);
+    }
+
+    html.is-touch-play .game-canvas.fit-canvas {
+        max-height: calc(100dvh - 300px);
+    }
 }
 
 /* Neon Shards */

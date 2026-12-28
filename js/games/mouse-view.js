@@ -635,11 +635,11 @@ class MouseView {
         o.set('power', run && power > 0 ? `<div class="mt-power"><i style="width:${power}%"></i></div>` : '', 'mt-top');
         o.set('pop', run && this.pop ? `<div class="mt-pop">${this.pop.text}</div>` : '', 'mt-mid');
         let full = '';
-        if (s === 'menu') full = '<h1>MOUSETRAP</h1><div class="go-start">PRESS SPACE</div>';
+        if (s === 'menu') full = `<h1>MOUSETRAP</h1><div class="go-start">${startLabel()}</div>`;
         else if (s === 'ready') full = '<h2>READY!</h2>';
-        else if (s === 'intro') full = `<h2>${this.theme.name}</h2><div class="go-start">PRESS SPACE</div>`;
+        else if (s === 'intro') full = `<h2>${this.theme.name}</h2><div class="go-start">${startLabel()}</div>`;
         else if (s === 'paused') full = '<h2>PAUSED</h2><kbd>P</kbd>';
-        else if (s === 'gameOver') full = `<h2>CAUGHT!</h2><h3>${Utils.formatScore(g.score)}</h3><div class="go-start">PRESS SPACE</div>`;
+        else if (s === 'gameOver') full = `<h2>CAUGHT!</h2><h3>${Utils.formatScore(g.score)}</h3><div class="go-start">${startLabel()}</div>`;
         o.set('full', full, full ? `mt-full ${s}` : '');
     }
 

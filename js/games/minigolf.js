@@ -841,6 +841,11 @@ class MinigolfGame {
         return `+${d}`;
     }
 
+    togglePause() {
+        if (this.gameState === 'playing') this.gameState = 'paused';
+        else if (this.gameState === 'paused') this.gameState = 'playing';
+    }
+
     startGame() {
         this.score = 0;
         this.card = [];
@@ -885,8 +890,7 @@ class MinigolfGame {
                 return;
             }
             if (e.code === 'KeyP') {
-                if (this.gameState === 'playing') this.gameState = 'paused';
-                else if (this.gameState === 'paused') this.gameState = 'playing';
+                this.togglePause();
                 return;
             }
             const digit = /^Digit(\d)$/.exec(e.code);
@@ -912,9 +916,14 @@ class MinigolfGame {
                 if (this.sinking.t >= 1) this.nextHole();
                 return;
             }
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
+            }
             if (this.gameState !== 'playing' || this.ball.isMoving) return;
             const p = this.graphics.screenToPlayfield(e.clientX, e.clientY);
-            if (!p || Math.hypot(p.x - this.ball.x, p.y - this.ball.y) > this.ball.radius + 20) return;
+            const grab = this.ball.radius + (isTouchPlay() ? 42 : 20);
+            if (!p || Math.hypot(p.x - this.ball.x, p.y - this.ball.y) > grab) return;
             e.preventDefault();
             this.aiming = { isAiming: true, currentX: p.x, currentY: p.y };
         };
@@ -1069,12 +1078,12 @@ class MinigolfGame {
         } else if (s === 'menu') {
             card = `<div class="mg-menu"><h1>MINI <span>GOLF</span></h1>
                 <div class="mg-course">${this.holes.map((_, i) => `<div>${this.holeIcon(i)}<b>${i + 1}</b></div>`).join('')}</div>
-                <div class="go-start">PRESS SPACE</div></div>`;
+                <div class="go-start">${startLabel()}</div></div>`;
         } else if (s === 'gameOver') {
             const par = this.holes.reduce((n, h) => n + h.par, 0);
             card = `<div class="mg-menu"><h1>${this.score} <span>${this.score <= par ? `${par - this.score} UNDER` : `${this.score - par} OVER`}</span></h1>
                 <div class="mg-course">${this.holes.map((h, i) => `<div>${this.holeIcon(i)}<b class="${(this.card[i] ?? 99) < h.par ? 'great' : this.card[i] === h.par ? 'good' : 'meh'}">${this.card[i] ?? '-'}</b></div>`).join('')}</div>
-                <div class="go-start">PLAY AGAIN</div></div>`;
+                <div class="go-start">${startLabel('again')}</div></div>`;
         }
         o.set('card', card, card ? 'go-center' : '');
         this.updateStatsPanel();

@@ -91,7 +91,8 @@ class ThreeGraphicsCore {
             powerPreference: 'high-performance',
             alpha: false
         });
-        this.pixelRatio = Math.min(this.options.resolution || 2, window.devicePixelRatio || 1);
+        const maxRatio = (typeof isTouchPlay === 'function' && isTouchPlay()) ? 1.5 : 2;
+        this.pixelRatio = Math.min(this.options.resolution || maxRatio, window.devicePixelRatio || 1, maxRatio);
         this.canvas.classList.add('three-canvas');
         this.renderer.setPixelRatio(this.pixelRatio);
         this.renderer.setSize(width, height, false);

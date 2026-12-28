@@ -177,6 +177,8 @@ class RivetRageGame {
 
         this.gameState = 'menu';
         this.keys = {};
+        this.stickX = 0;
+        this.stickY = 0;
         this.lastTime = 0;
         this.tickerCallback = null;
         this.rafId = null;
@@ -585,7 +587,7 @@ class RivetRageGame {
                 else if (this.gameState === 'paused') this.gameState = 'playing';
             }
             if (e.code === 'KeyP' && (this.gameState === 'playing' || this.gameState === 'paused')) {
-                this.gameState = this.gameState === 'playing' ? 'paused' : 'playing';
+                this.togglePause();
             }
             if (e.code === 'KeyR') {
                 this.gameState = 'pickrun';
@@ -630,6 +632,7 @@ class RivetRageGame {
         // Cards are HTML in the overlay; the canvas itself only starts the game
         this.clickHandler = () => {
             if (this.gameState === 'menu' || this.gameState === 'gameOver') this.gameState = 'pickrun';
+            else if (this.gameState === 'paused') this.gameState = 'playing';
         };
         document.addEventListener('keydown', this.keydownHandler);
         document.addEventListener('keyup', this.keyupHandler);
@@ -752,6 +755,11 @@ class RivetRageGame {
         }
     }
 
+    togglePause() {
+        if (this.gameState === 'playing') this.gameState = 'paused';
+        else if (this.gameState === 'paused') this.gameState = 'playing';
+    }
+
     tryDash() {
         const p = this.player;
         if (!p.powers.dash || p.dashCd > 0 || p.dashMs > 0) return;
@@ -761,6 +769,8 @@ class RivetRageGame {
         if (this.keys['ArrowRight'] || this.keys['KeyD']) mx += 1;
         if (this.keys['ArrowUp'] || this.keys['KeyW']) my -= 1;
         if (this.keys['ArrowDown'] || this.keys['KeyS']) my += 1;
+        mx += this.stickX || 0;
+        my += this.stickY || 0;
         if (!mx && !my) {
             mx = Math.cos(p.facing);
             my = Math.sin(p.facing);
@@ -961,6 +971,8 @@ class RivetRageGame {
         this.hitSfxCd = Math.max(0, this.hitSfxCd - deltaTime);
         this.statsPanelCd -= deltaTime;
 
+        this.touchControls?.setLive(this.gameState === 'playing');
+
         if (this.gameState === 'playing') {
             this.surviveMs += deltaTime;
             this.timeBonusAcc += deltaTime;
@@ -1005,6 +1017,8 @@ class RivetRageGame {
             if (this.keys['ArrowRight'] || this.keys['KeyD']) mx += 1;
             if (this.keys['ArrowUp'] || this.keys['KeyW']) my -= 1;
             if (this.keys['ArrowDown'] || this.keys['KeyS']) my += 1;
+            mx += this.stickX || 0;
+            my += this.stickY || 0;
             p.moving = !!(mx || my);
             if (mx || my) {
                 const len = Math.hypot(mx, my) || 1;

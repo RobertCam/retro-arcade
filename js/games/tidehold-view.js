@@ -1027,7 +1027,7 @@ class TideholdView {
             mid = `<div class="th-next">
                 <div class="th-dial" style="--k:${Math.round((left / g.intermissionDuration) * 40) * 9}deg"><b>${Math.ceil(left)}</b></div>
                 ${Object.entries(foes).map(([type, n]) => `<div class="th-foe"><img src="${this.art.enemies[type]}"><b>${n}</b></div>`).join('')}
-                <kbd>SPACE</kbd></div>`;
+                <kbd>${isTouchPlay() ? 'TAP' : 'SPACE'}</kbd></div>`;
         }
         o.set('mid', mid, 'th-mid');
 
@@ -1035,11 +1035,11 @@ class TideholdView {
         if (s === 'menu') {
             full = `<h1>TIDEHOLD</h1>
                 <div class="th-trio">${Object.keys(TIDEHOLD_TOWERS).map((k) => `<img src="${this.art.towers[k]}">`).join('')}</div>
-                <div class="go-start">PRESS SPACE</div><small>BEST ${Utils.formatScore(highScoreManager.getTopScore('tidehold'))}</small>`;
+                <div class="go-click go-start">${startLabel()}</div><small>BEST ${Utils.formatScore(highScoreManager.getTopScore('tidehold'))}</small>`;
         } else if (s === 'paused') {
             full = '<h2>PAUSED</h2>';
         } else if (s === 'victory' || s === 'gameOver') {
-            full = `<h2 class="${s}">${s === 'victory' ? 'THE TIDE IS HELD' : 'SWEPT AWAY'}</h2><h3>${Utils.formatScore(g.score)}</h3><div class="go-start">PRESS SPACE</div>`;
+            full = `<h2 class="${s}">${s === 'victory' ? 'THE TIDE IS HELD' : 'SWEPT AWAY'}</h2><h3>${Utils.formatScore(g.score)}</h3><div class="go-click go-start">${startLabel()}</div>`;
         } else if (g.mapTransition) {
             full = `<h2 class="victory">${g.map.name.toUpperCase()} HELD</h2><h3>${TIDEHOLD_MAPS[g.mapIndex + 1]?.name || ''}</h3>`;
         }

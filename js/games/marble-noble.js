@@ -30,6 +30,8 @@ class MarbleNobleGame {
 
         this.orbiting = false;
         this.pointer = { x: 0, y: 0, downX: 0, downY: 0, dragging: false };
+        this.pointers = new Map();
+        this.pinchDist = 0;
         this.keys = {};
 
         this.graphics = null;
@@ -434,7 +436,15 @@ class MarbleNobleGame {
         this.pointerDownHandler = (e) => {
             const activeCanvas = document.getElementById('game-canvas');
             if (!activeCanvas || activeCanvas !== this.canvas) return;
+            this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             this.canvas.setPointerCapture?.(e.pointerId);
+            if (this.pointers.size === 2) {
+                const pts = [...this.pointers.values()];
+                this.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                this.orbiting = false;
+                this.pointer.dragging = true;
+                return;
+            }
             this.pointer.downX = e.clientX;
             this.pointer.downY = e.clientY;
             this.pointer.x = e.clientX;
@@ -446,11 +456,22 @@ class MarbleNobleGame {
         };
 
         this.pointerMoveHandler = (e) => {
+            if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (this.pointers.size === 2 && this.view?.cam) {
+                const pts = [...this.pointers.values()];
+                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                if (this.pinchDist) {
+                    this.view.cam.radius = Math.max(15, Math.min(34, this.view.cam.radius - (dist - this.pinchDist) * 0.04));
+                }
+                this.pinchDist = dist;
+                this.pointer.dragging = true;
+                return;
+            }
             const dx = e.clientX - this.pointer.x;
             const dy = e.clientY - this.pointer.y;
             this.pointer.x = e.clientX;
             this.pointer.y = e.clientY;
-            if (e.buttons && this.orbiting) {
+            if ((e.buttons || e.pointerType === 'touch') && this.orbiting) {
                 if (Math.hypot(e.clientX - this.pointer.downX, e.clientY - this.pointer.downY) > 4) {
                     this.pointer.dragging = true;
                 }
@@ -465,10 +486,16 @@ class MarbleNobleGame {
         };
 
         this.pointerUpHandler = (e) => {
+            this.pointers.delete(e.pointerId);
+            if (this.pointers.size < 2) this.pinchDist = 0;
             const wasDrag = this.pointer.dragging;
             this.orbiting = false;
             this.pointer.dragging = false;
             if (wasDrag) return;
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
+            }
             if (this.gameState === 'menu') return;
             if (this.gameState === 'setup') {
                 if (this.moving) return;
@@ -493,6 +520,7 @@ class MarbleNobleGame {
         this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
         this.canvas.addEventListener('pointermove', this.pointerMoveHandler);
         this.canvas.addEventListener('pointerup', this.pointerUpHandler);
+        this.canvas.addEventListener('pointercancel', this.pointerUpHandler);
         this.canvas.addEventListener('wheel', this.wheelHandler, { passive: false });
         this.canvas.addEventListener('contextmenu', this.contextHandler);
         this.canvas.style.touchAction = 'none';
@@ -569,7 +597,10 @@ class MarbleNobleGame {
         if (this.keyupHandler) document.removeEventListener('keyup', this.keyupHandler);
         if (this.pointerDownHandler) this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
         if (this.pointerMoveHandler) this.canvas.removeEventListener('pointermove', this.pointerMoveHandler);
-        if (this.pointerUpHandler) this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+        if (this.pointerUpHandler) {
+            this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+            this.canvas.removeEventListener('pointercancel', this.pointerUpHandler);
+        }
         if (this.wheelHandler) this.canvas.removeEventListener('wheel', this.wheelHandler);
         if (this.contextHandler) this.canvas.removeEventListener('contextmenu', this.contextHandler);
 
