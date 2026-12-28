@@ -58,6 +58,9 @@ class BreakoutGame {
         };
         
         this.bricks = [];
+        this.bumpers = [];
+        this.bumperSprites = [];
+        this.layoutName = 'Wall';
         this.powerUps = [];
         this.balls = []; // For multi-ball power-up
         
@@ -182,6 +185,7 @@ class BreakoutGame {
 
 
         this.updateBrickSprites();
+        this.updateBumperSprites();
 
         if (typeof this.onReady === 'function') {
             this.onReady();
@@ -346,14 +350,18 @@ class BreakoutGame {
                     if (brick.destroyed) continue;
                     if (shot.x > brick.x && shot.x < brick.x + brick.width &&
                         shot.y < brick.y + brick.height && shot.y + shot.h > brick.y) {
-                        brick.destroyed = true;
-                        this.score += 10;
-                        if (brick.sprite && !this.isPreview) this.animateBrickBreak(brick);
-                        if (brick.sprite && !this.isPreview) brick.sprite.visible = false;
-                        if (brick.hasPowerUp) {
-                            this.dropPowerUp(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.powerUpType);
-                        }
-                        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'break');
+                        this.hitBrickWithLaser(brick);
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (!hit) {
+                for (const bumper of this.bumpers) {
+                    const dx = shot.x - bumper.x;
+                    const dy = (shot.y + shot.h / 2) - bumper.y;
+                    if (dx * dx + dy * dy <= (bumper.radius + shot.w) * (bumper.radius + shot.w)) {
+                        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'hit');
                         hit = true;
                         break;
                     }
@@ -363,19 +371,7 @@ class BreakoutGame {
         }
     }
 
-    hitBrickWithBall(ball, brick) {
-        brick.destroyed = true;
-        this.score += 10;
-        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'break');
-        if (brick.sprite && !this.isPreview) {
-            this.animateBrickBreak(brick);
-            brick.sprite.visible = false;
-        }
-        if (brick.hasPowerUp) {
-            this.dropPowerUp(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.powerUpType);
-        }
-        if (this.timedPower.fire > 0) return;
-
+    bounceBallOffBrick(ball, brick) {
         const ballLeft = ball.x - ball.radius;
         const ballRight = ball.x + ball.radius;
         const ballTop = ball.y - ball.radius;
@@ -391,6 +387,122 @@ class BreakoutGame {
             ball.vy = -ball.vy;
             ball.y = dy > 0 ? brick.y + brick.height + ball.radius : brick.y - ball.radius;
         }
+    }
+
+    destroyBrick(brick) {
+        brick.destroyed = true;
+        brick.hits = 0;
+        this.score += 10 * (brick.maxHits || 1);
+        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'break');
+        if (brick.sprite && !this.isPreview) {
+            this.animateBrickBreak(brick);
+            brick.sprite.visible = false;
+        }
+        if (brick.hasPowerUp) {
+            this.dropPowerUp(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.powerUpType);
+        }
+    }
+
+    chipBrick(brick) {
+        brick.hits = Math.max(1, (brick.hits || 1) - 1);
+        this.score += 5;
+        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'hit');
+        if (!this.isPreview) this.refreshBrickSprite(brick);
+    }
+
+    hitBrickWithLaser(brick) {
+        if (brick.unbreakable) {
+            if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'hit');
+            return;
+        }
+        if ((brick.hits || 1) > 1) {
+            this.chipBrick(brick);
+            return;
+        }
+        this.destroyBrick(brick);
+    }
+
+    hitBrickWithBall(ball, brick) {
+        const fire = this.timedPower.fire > 0;
+        if (brick.unbreakable) {
+            if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'hit');
+            this.bounceBallOffBrick(ball, brick);
+            return false;
+        }
+        if (!fire && (brick.hits || 1) > 1) {
+            this.chipBrick(brick);
+            this.bounceBallOffBrick(ball, brick);
+            return false;
+        }
+        this.destroyBrick(brick);
+        if (fire) return true;
+        this.bounceBallOffBrick(ball, brick);
+        return false;
+    }
+
+    collideBallWithBricks(ball, shake) {
+        for (let i = this.bricks.length - 1; i >= 0; i--) {
+            const brick = this.bricks[i];
+            if (brick.destroyed) continue;
+
+            const ballLeft = ball.x - ball.radius;
+            const ballRight = ball.x + ball.radius;
+            const ballTop = ball.y - ball.radius;
+            const ballBottom = ball.y + ball.radius;
+            if (ballRight > brick.x && ballLeft < brick.x + brick.width &&
+                ballBottom > brick.y && ballTop < brick.y + brick.height) {
+                const pierced = this.hitBrickWithBall(ball, brick);
+                if (shake && this.screenEffects && typeof this.screenEffects.shake === 'function') {
+                    this.screenEffects.shake(4, 6);
+                }
+                if (!pierced) break;
+            }
+        }
+    }
+
+    collideBallWithBumpers(ball) {
+        for (const bumper of this.bumpers) {
+            const dx = ball.x - bumper.x;
+            const dy = ball.y - bumper.y;
+            let dist = Math.hypot(dx, dy);
+            const minDist = ball.radius + bumper.radius;
+            if (dist >= minDist) continue;
+            if (dist < 0.001) dist = 0.001;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            ball.x += nx * (minDist - dist + 0.4);
+            ball.y += ny * (minDist - dist + 0.4);
+            const dot = ball.vx * nx + ball.vy * ny;
+            if (dot < 0) {
+                ball.vx -= 2 * dot * nx;
+                ball.vy -= 2 * dot * ny;
+            }
+            this.setBallSpeed(ball, this.getBallSpeed());
+            if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'hit');
+            if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
+                this.screenEffects.shake(3, 5);
+            }
+        }
+    }
+
+    updateBumpers(frame) {
+        for (const bumper of this.bumpers) {
+            if (!bumper.drift) continue;
+            bumper.x += bumper.vx * frame;
+            const minX = bumper.radius + 18;
+            const maxX = this.width - bumper.radius - 18;
+            if (bumper.x < minX) {
+                bumper.x = minX;
+                bumper.vx = Math.abs(bumper.vx);
+            } else if (bumper.x > maxX) {
+                bumper.x = maxX;
+                bumper.vx = -Math.abs(bumper.vx);
+            }
+        }
+    }
+
+    levelCleared() {
+        return this.bricks.length > 0 && this.bricks.every((brick) => brick.unbreakable || brick.destroyed);
     }
 
     applyPace() {
@@ -486,11 +598,20 @@ class BreakoutGame {
         return null;
     }
     
+    brickKind(brick) {
+        if (brick.unbreakable) return 'steel';
+        if ((brick.maxHits || 1) > 1) return 'armor';
+        return 'glass';
+    }
+
     createThemedBrick(brick, brickColor, themeName) {
         const box = new PIXI.Container();
         const cache = this.brickTextures || (this.brickTextures = {});
-        const key = `${themeName}-${brickColor}`;
-        if (!cache[key]) cache[key] = this.paintBrick(brick.width, brick.height, brickColor, themeName);
+        const kind = this.brickKind(brick);
+        const hits = brick.hits || 1;
+        const maxHits = brick.maxHits || 1;
+        const key = `${themeName}-${brickColor}-${kind}-${hits}-${maxHits}`;
+        if (!cache[key]) cache[key] = this.paintBrick(brick.width, brick.height, brickColor, themeName, kind, hits, maxHits);
         const s = new PIXI.Sprite(cache[key]);
         s.scale.set(1 / 3);
         s.position.set(-6, -6);
@@ -498,23 +619,42 @@ class BreakoutGame {
         return box;
     }
 
+    refreshBrickSprite(brick) {
+        if (this.isPreview || !this.graphics || !brick.sprite) return;
+        const themeName = this.currentTheme ? this.getThemeName() : null;
+        const brickColor = brick.colorInt || parseInt(brick.color.replace('#', ''), 16);
+        const next = this.createThemedBrick(brick, brickColor, themeName);
+        if (brick.hasPowerUp) this.addPowerUpIndicator(next, brick.width, brick.height, brick.powerUpType);
+        next.x = brick.x;
+        next.y = brick.y;
+        this.graphics.remove(brick.sprite);
+        this.graphics.addToLayer(next, 'foreground');
+        const idx = this.brickSprites.indexOf(brick.sprite);
+        if (idx >= 0) this.brickSprites[idx] = next;
+        else this.brickSprites.push(next);
+        brick.sprite = next;
+    }
+
     /** Beveled glass block with a surface that suits the world. */
-    paintBrick(w, h, color, theme) {
+    paintBrick(w, h, color, theme, kind = 'glass', hits = 1, maxHits = 1) {
         const hex = (c) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
+        const steel = kind === 'steel';
+        const armor = kind === 'armor';
+        const paintColor = steel ? 0xb7c3d4 : color;
         return ShardsFx.paint((w + 12) * 3, (h + 12) * 3, (ctx) => {
             ctx.scale(3, 3);
             ctx.translate(6, 6);
-            const r = { jungle: 2, desert: 2, volcano: 3 }[theme] ?? 5;
+            const r = steel ? 3 : ({ jungle: 2, desert: 2, volcano: 3 }[theme] ?? 5);
             const shape = () => {
                 ctx.beginPath();
                 ctx.roundRect(0, 0, w, h, r);
             };
-            ctx.shadowColor = hex(color);
-            ctx.shadowBlur = theme === 'neon' || theme === 'space' ? 18 : 9;
+            ctx.shadowColor = hex(paintColor);
+            ctx.shadowBlur = steel ? 8 : (theme === 'neon' || theme === 'space' ? 18 : 9);
             const g = ctx.createLinearGradient(0, 0, 0, h);
-            g.addColorStop(0, hex(this.lightenColor(color, 0.3)));
-            g.addColorStop(0.45, hex(color));
-            g.addColorStop(1, hex(this.darkenColor(color, 0.52)));
+            g.addColorStop(0, hex(this.lightenColor(paintColor, steel ? 0.42 : 0.3)));
+            g.addColorStop(0.45, hex(paintColor));
+            g.addColorStop(1, hex(this.darkenColor(paintColor, steel ? 0.38 : 0.52)));
             ctx.fillStyle = g;
             shape();
             ctx.fill();
@@ -522,7 +662,16 @@ class BreakoutGame {
             ctx.save();
             shape();
             ctx.clip();
-            if (theme === 'jungle' || theme === 'desert') {
+            if (steel) {
+                ctx.fillStyle = 'rgba(255,255,255,0.18)';
+                ctx.fillRect(0, 0, w, h * 0.38);
+                ctx.fillStyle = 'rgba(20,28,40,0.28)';
+                for (const x of [8, w - 12]) {
+                    ctx.beginPath();
+                    ctx.arc(x, h / 2, 2.1, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (theme === 'jungle' || theme === 'desert') {
                 for (let i = 0; i < 70; i++) {
                     ctx.fillStyle = i % 2 ? 'rgba(0,0,0,0.17)' : 'rgba(255,255,255,0.2)';
                     ctx.fillRect((i * 37) % w, (i * 13.7) % h, 1.6, 1.2);
@@ -564,16 +713,91 @@ class BreakoutGame {
                     ctx.fill();
                 });
             }
+            if (armor) {
+                ctx.fillStyle = 'rgba(255, 214, 90, 0.22)';
+                ctx.fillRect(0, 0, w, h);
+                for (let i = 0; i < maxHits; i++) {
+                    ctx.fillStyle = i < hits ? '#ffe58a' : 'rgba(20,16,8,0.45)';
+                    ctx.beginPath();
+                    ctx.arc(10 + i * 8, h / 2, 2.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            if (!steel && hits < maxHits) {
+                ctx.strokeStyle = 'rgba(10, 8, 16, 0.7)';
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.moveTo(14, 2);
+                ctx.lineTo(28, h - 3);
+                ctx.lineTo(22, 8);
+                ctx.lineTo(46, h - 2);
+                ctx.stroke();
+            }
             ctx.fillStyle = 'rgba(255,255,255,0.45)';
             ctx.fillRect(3, 1.6, w - 6, 2.2);
             ctx.fillStyle = 'rgba(0,0,0,0.28)';
             ctx.fillRect(0, h - 3, w, 3);
             ctx.restore();
-            ctx.strokeStyle = hex(this.lightenColor(color, 0.45));
-            ctx.lineWidth = 1;
+            ctx.strokeStyle = steel ? '#eef4ff' : (armor ? '#ffe08a' : hex(this.lightenColor(color, 0.45)));
+            ctx.lineWidth = armor || steel ? 1.6 : 1;
             shape();
             ctx.stroke();
         });
+    }
+
+    paintBumper(radius) {
+        return ShardsFx.paint((radius + 10) * 6, (radius + 10) * 6, (ctx) => {
+            const s = 3;
+            ctx.scale(s, s);
+            const c = radius + 10;
+            ctx.translate(c, c);
+            const glow = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius + 8);
+            glow.addColorStop(0, 'rgba(255, 90, 210, 0.0)');
+            glow.addColorStop(0.7, 'rgba(90, 230, 255, 0.35)');
+            glow.addColorStop(1, 'rgba(90, 230, 255, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius + 8, 0, Math.PI * 2);
+            ctx.fill();
+            const body = ctx.createRadialGradient(-4, -5, 2, 0, 0, radius);
+            body.addColorStop(0, '#ffffff');
+            body.addColorStop(0.35, '#7af0ff');
+            body.addColorStop(1, '#5a2dff');
+            ctx.fillStyle = body;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.7)';
+            ctx.beginPath();
+            ctx.arc(-4, -5, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+        });
+    }
+
+    updateBumperSprites() {
+        if (this.isPreview) return;
+        if (!this.graphics) return;
+        if (this.bumperSprites) {
+            this.bumperSprites.forEach((sprite) => {
+                if (sprite) this.graphics.remove(sprite);
+            });
+        }
+        this.bumperSprites = [];
+        if (!this.bumpers.length) return;
+        const cache = this.bumperTexture || (this.bumperTexture = this.paintBumper(14));
+        for (const bumper of this.bumpers) {
+            const sprite = new PIXI.Sprite(cache);
+            sprite.anchor.set(0.5);
+            sprite.scale.set(1 / 3);
+            sprite.x = bumper.x;
+            sprite.y = bumper.y;
+            this.graphics.addToLayer(sprite, 'foreground');
+            this.bumperSprites.push(sprite);
+            bumper.sprite = sprite;
+        }
     }
     
     lightenColor(color, amount) {
@@ -967,6 +1191,7 @@ class BreakoutGame {
         
         this.movePaddle(frame);
         this.followCaughtBalls();
+        this.updateBumpers(frame);
         this.updateLasers(frame);
 
         // Update ball
@@ -1005,32 +1230,8 @@ class BreakoutGame {
             }
         }
         
-        // Ball collision with bricks (improved collision detection)
-        for (let i = this.bricks.length - 1; i >= 0; i--) {
-            const brick = this.bricks[i];
-            if (brick.destroyed) continue;
-            
-            // More precise collision detection
-            const ballLeft = this.ball.x - this.ball.radius;
-            const ballRight = this.ball.x + this.ball.radius;
-            const ballTop = this.ball.y - this.ball.radius;
-            const ballBottom = this.ball.y + this.ball.radius;
-            
-            const brickLeft = brick.x;
-            const brickRight = brick.x + brick.width;
-            const brickTop = brick.y;
-            const brickBottom = brick.y + brick.height;
-            
-            // Check if ball is overlapping with brick
-            if (ballRight > brickLeft && ballLeft < brickRight && 
-                ballBottom > brickTop && ballTop < brickBottom) {
-                this.hitBrickWithBall(this.ball, brick);
-                if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
-                    this.screenEffects.shake(4, 6);
-                }
-                if (this.timedPower.fire <= 0) break;
-            }
-        }
+        this.collideBallWithBricks(this.ball, true);
+        this.collideBallWithBumpers(this.ball);
         
         // Update power-ups
         for (let i = this.powerUps.length - 1; i >= 0; i--) {
@@ -1099,28 +1300,8 @@ class BreakoutGame {
                 }
             }
             
-            // Brick collision for additional balls
-            for (let j = this.bricks.length - 1; j >= 0; j--) {
-                const brick = this.bricks[j];
-                if (brick.destroyed) continue;
-                
-                // Same collision detection as main ball
-                const ballLeft = ball.x - ball.radius;
-                const ballRight = ball.x + ball.radius;
-                const ballTop = ball.y - ball.radius;
-                const ballBottom = ball.y + ball.radius;
-                
-                const brickLeft = brick.x;
-                const brickRight = brick.x + brick.width;
-                const brickTop = brick.y;
-                const brickBottom = brick.y + brick.height;
-                
-                if (ballRight > brickLeft && ballLeft < brickRight && 
-                    ballBottom > brickTop && ballTop < brickBottom) {
-                    this.hitBrickWithBall(ball, brick);
-                    if (this.timedPower.fire <= 0) break;
-                }
-            }
+            this.collideBallWithBricks(ball, false);
+            this.collideBallWithBumpers(ball);
             
             // Remove ball if it falls off screen
             if (ball.y > this.height) {
@@ -1194,7 +1375,7 @@ class BreakoutGame {
         }
         
         // Check if all bricks destroyed (don't level up if game is over)
-        if (this.gameState === 'playing' && this.bricks.every(brick => brick.destroyed)) {
+        if (this.gameState === 'playing' && this.levelCleared()) {
             this.levelUp();
         }
         
@@ -1219,6 +1400,11 @@ class BreakoutGame {
             if (!brick.sprite) continue;
             brick.sprite.visible = !brick.destroyed;
             if (brick.sprite.powerUpIndicator) brick.sprite.powerUpIndicator.alpha = 0.45 + pulse * 0.55;
+        }
+        for (const bumper of this.bumpers) {
+            if (!bumper.sprite) continue;
+            bumper.sprite.x = bumper.x;
+            bumper.sprite.y = bumper.y;
         }
         this.updatePowerUpSprites();
     }
@@ -1314,11 +1500,14 @@ class BreakoutGame {
 
     createLevel() {
         this.bricks = [];
+        this.bumpers = [];
         const brickWidth = 80;
         const brickHeight = 20;
         const brickPadding = 5;
-        const rows = 5 + Math.floor(this.level / 2); // More rows as level increases
-        const cols = Math.floor(this.width / (brickWidth + brickPadding));
+        const cols = Math.max(3, Math.floor(this.width / (brickWidth + brickPadding)));
+        const built = shardsBuildLevel(this.level, cols);
+        const rows = built.rows;
+        this.layoutName = built.name;
         
         const startX = (this.width - (cols * (brickWidth + brickPadding) - brickPadding)) / 2;
         
@@ -1329,19 +1518,43 @@ class BreakoutGame {
         } else {
             brickColors = [0xff0000, 0xff8800, 0xffff00, 0x00ff00, 0x0088ff, 0x8800ff];
         }
-        
-        // A few marked bricks drop capsules. Extra lives stay rare.
-        this.livesGrantedThisLevel = 0;
-        const totalBricks = rows * cols;
-        const powerUpBrickCount = Math.min(6, Math.max(3, Math.floor(totalBricks * 0.1)));
-        const powerUpBrickIndices = new Set();
-        
-        while (powerUpBrickIndices.size < powerUpBrickCount) {
-            const randomIndex = Math.floor(Math.random() * totalBricks);
-            powerUpBrickIndices.add(randomIndex);
+
+        const startY = 70;
+        const pending = [];
+        for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+                const cell = built.grid[row][col];
+                if (!cell) continue;
+                const unbreakable = cell === 8;
+                const maxHits = unbreakable ? 1 : Math.max(1, cell);
+                const colorInt = unbreakable ? 0xb7c3d4 : brickColors[row % brickColors.length];
+                pending.push({
+                    x: startX + col * (brickWidth + brickPadding),
+                    y: startY + row * (brickHeight + brickPadding),
+                    width: brickWidth,
+                    height: brickHeight,
+                    color: '#' + colorInt.toString(16).padStart(6, '0'),
+                    colorInt,
+                    destroyed: false,
+                    unbreakable,
+                    hits: maxHits,
+                    maxHits,
+                    hasPowerUp: false,
+                    powerUpType: null,
+                    sprite: null
+                });
+            }
         }
 
-        const powerUpTypesByIndex = new Map();
+        // A few marked bricks drop capsules. Extra lives stay rare.
+        this.livesGrantedThisLevel = 0;
+        const breakable = pending.filter((brick) => !brick.unbreakable);
+        const powerUpBrickCount = Math.min(6, Math.max(3, Math.floor(breakable.length * 0.1)));
+        const powerUpBrickIndices = new Set();
+        while (powerUpBrickIndices.size < Math.min(powerUpBrickCount, breakable.length)) {
+            powerUpBrickIndices.add(Math.floor(Math.random() * breakable.length));
+        }
+
         let assignedLife = false;
         let powerUpOrder = 0;
         for (const index of powerUpBrickIndices) {
@@ -1351,46 +1564,53 @@ class BreakoutGame {
                 type = 'EXTRA_LIFE';
                 assignedLife = true;
             }
-            powerUpTypesByIndex.set(index, type);
+            breakable[index].hasPowerUp = true;
+            breakable[index].powerUpType = type;
             powerUpOrder++;
         }
-        
-        let brickIndex = 0;
-        // Start bricks below the stats panel at top (panel is 50px + 10px margin + 10px padding = 70px)
-        const startY = 70;
-        for (let row = 0; row < rows; row++) {
-            for (let col = 0; col < cols; col++) {
-                const x = startX + col * (brickWidth + brickPadding);
-                const y = startY + row * (brickHeight + brickPadding);
-                
-                // Use theme colors
-                const colorInt = brickColors[row % brickColors.length];
-                const color = '#' + colorInt.toString(16).padStart(6, '0');
-                
-                // Check if this brick will drop a power-up
-                const hasPowerUp = powerUpBrickIndices.has(brickIndex);
-                
-                this.bricks.push({
-                    x: x,
-                    y: y,
-                    width: brickWidth,
-                    height: brickHeight,
-                    color: color,
-                    colorInt: colorInt,
-                    destroyed: false,
-                    hasPowerUp: hasPowerUp,
-                    powerUpType: hasPowerUp ? powerUpTypesByIndex.get(brickIndex) : null,
-                    sprite: null
-                });
-                
-                brickIndex++;
-            }
-        }
+
+        this.bricks = pending;
+        this.placeBumpers();
         
         // Update sprites if using PixiJS
         if (!this.isPreview) {
             this.updateBrickSprites();
+            this.updateBumperSprites();
         }
+    }
+
+    placeBumpers() {
+        const count = shardsBumperCount(this.level);
+        if (!count) return;
+        let fieldBottom = 70;
+        for (const brick of this.bricks) {
+            fieldBottom = Math.max(fieldBottom, brick.y + brick.height);
+        }
+        const radius = 14;
+        const y = Math.min(this.paddle.y - 108, fieldBottom + 52);
+        const slots = count === 1 ? [0.5] : count === 2 ? [0.28, 0.72] : [0.22, 0.5, 0.78];
+        const drift = shardsBumpersDrift(this.level);
+        slots.forEach((slot, i) => {
+            const bumper = {
+                x: this.width * slot,
+                y: y + (i % 2) * 16,
+                radius,
+                vx: drift ? (i % 2 === 0 ? 1.35 : -1.35) : 0,
+                drift,
+                sprite: null
+            };
+            let guard = 0;
+            while (guard < 8 && this.bricks.some((brick) =>
+                bumper.x + bumper.radius > brick.x &&
+                bumper.x - bumper.radius < brick.x + brick.width &&
+                bumper.y + bumper.radius > brick.y &&
+                bumper.y - bumper.radius < brick.y + brick.height
+            )) {
+                bumper.y += 18;
+                guard++;
+            }
+            this.bumpers.push(bumper);
+        });
     }
     
     gameOver() {
@@ -1732,15 +1952,30 @@ class BreakoutGame {
         // Draw bricks
         for (let brick of this.bricks) {
             if (!brick.destroyed) {
-                this.ctx.fillStyle = brick.color;
+                this.ctx.fillStyle = brick.unbreakable ? '#c5d0de' : brick.color;
                 this.ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
                 
                 // Add glow effect
-                this.ctx.shadowColor = brick.color;
+                this.ctx.shadowColor = brick.unbreakable ? '#dfe8f5' : brick.color;
                 this.ctx.shadowBlur = 10;
                 this.ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
                 this.ctx.shadowBlur = 0;
+                if (brick.maxHits > 1 && !brick.unbreakable) {
+                    this.ctx.strokeStyle = '#ffe08a';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.strokeRect(brick.x + 1, brick.y + 1, brick.width - 2, brick.height - 2);
+                }
             }
+        }
+
+        for (const bumper of this.bumpers) {
+            this.ctx.fillStyle = '#7af0ff';
+            this.ctx.beginPath();
+            this.ctx.arc(bumper.x, bumper.y, bumper.radius, 0, Math.PI * 2);
+            this.ctx.fill();
+            this.ctx.strokeStyle = '#ffffff';
+            this.ctx.lineWidth = 2;
+            this.ctx.stroke();
         }
         
         // Draw paddle
@@ -1851,7 +2086,7 @@ class BreakoutGame {
             html = `<h1>NEON<br>SHARDS</h1><div class="ns-powers">${row}</div><div class="go-start">PRESS SPACE</div>`;
         } else if (s === 'serve') {
             const level = this.serveReason === 'level';
-            html = `${level ? `<small>LEVEL ${this.level}</small><h2>${this.currentTheme.name.toUpperCase()}</h2>` : `<h2 class="lost">BALL LOST</h2><div class="ns-hearts">${hearts(this.lives)}</div>`}
+            html = `${level ? `<small>LEVEL ${this.level} · ${(this.layoutName || 'WALL').toUpperCase()}</small><h2>${this.currentTheme.name.toUpperCase()}</h2>` : `<h2 class="lost">BALL LOST</h2><div class="ns-hearts">${hearts(this.lives)}</div>`}
                 <div class="go-start">SPACE TO LAUNCH</div>`;
         } else if (s === 'paused') {
             html = '<h2>PAUSED</h2>';

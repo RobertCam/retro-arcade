@@ -30,7 +30,7 @@ Run `npm run dev` and open http://localhost:8000 before testing.
 
 ## Games
 
-1. Neon Shards (breakout) — paddle moves, ball breaks bricks; fire, ice, magnet and multi-ball change the ball; every level waits for Space; losing a life shows one message
+1. Neon Shards (breakout) — paddle moves, ball breaks bricks; brick layout changes each level; later levels add armored bricks, steel blocks and bumpers; fire, ice, magnet and multi-ball change the ball; every level waits for Space; losing a life shows one message
 2. Containment Grid (jezzball) — click fires a wall both ways, right-click turns it, a ball hitting an unfinished wall costs a life, 75% clears the reactor, the next one waits for Space, P pauses and resumes
 3. Rivet Rage (rivet-rage) — move, auto-fire, view scrolls across each sector, sectors look different, picture level-up cards, amber outline when hidden behind scenery
 4. Tetra Stack (tetris) — pieces fall and lock, full rows burst, the world changes every two levels, P pauses and resumes

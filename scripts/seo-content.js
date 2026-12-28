@@ -27,8 +27,8 @@ const GAMES = [
         title: 'Neon Shards: Free Online Brick Breaker Game',
         description: 'Play Neon Shards free in your browser. A neon brick breaker with eight power-ups, including multi ball, fireball and a laser paddle. No download.',
         summary: 'Neon Shards is a free online brick breaker. Bounce the ball off your paddle, smash every brick, and catch power-ups as they fall.',
-        play: 'You start with three lives. Launch the ball, keep it above the paddle, and clear the bricks to reach the next level. Some bricks drop a power-up capsule, which you collect by touching it with the paddle.',
-        points: ['Multi Ball adds two extra balls', 'Fireball burns through bricks', 'Laser Paddle fires shots upward', 'Catch holds the ball so you can aim', 'Floor Shield saves one missed ball', 'Wide Paddle, Slow Ball and Extra Life help you recover'],
+        play: 'You start with three lives. Launch the ball, keep it above the paddle, and clear the bricks to reach the next level. Each level uses a new brick layout. Later levels add armored bricks, steel blocks and bumpers. Some bricks drop a power-up capsule, which you collect by touching it with the paddle.',
+        points: ['Brick layouts change every level', 'Armored bricks take more than one hit', 'Steel blocks and bumpers bounce the ball', 'Multi Ball adds two extra balls', 'Fireball burns through bricks', 'Laser Paddle fires shots upward', 'Catch holds the ball so you can aim', 'Floor Shield saves one missed ball'],
         controls: [['Left and right arrows', 'Move the paddle'], ['Space', 'Start, or launch the ball'], ['P', 'Pause']],
         faq: [
             ['Is Neon Shards like Breakout?', 'Yes. It follows the same idea as Breakout and Arkanoid: a paddle, a ball and a wall of bricks. It adds eight power-ups.'],
