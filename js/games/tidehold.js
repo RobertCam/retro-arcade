@@ -89,6 +89,7 @@ class TideholdGame {
         this._hit = new THREE.Vector3();
 
         this.view = new TideholdView(this);
+        this.view.overlay.root.addEventListener('click', this.overlayClickHandler);
         this.loadMap(0);
         this.tickerCallback = (payload) => this.gameLoop((payload?.deltaTime || 1) * 16.67);
         this.graphics.getTicker().add(this.tickerCallback);
@@ -736,13 +737,7 @@ class TideholdGame {
                 }
             }
 
-            if (e.code === 'KeyP') {
-                if (this.gameState === 'playing' || this.gameState === 'waveClear') {
-                    this.gameState = 'paused';
-                } else if (this.gameState === 'paused') {
-                    this.gameState = this.waveActive || this.enemies.length ? 'playing' : 'waveClear';
-                }
-            }
+            if (e.code === 'KeyP') this.togglePause();
 
             if (e.code === 'KeyR') {
                 this.loadMap(0);
@@ -761,9 +756,26 @@ class TideholdGame {
         this.pointerDownHandler = (e) => {
             const activeCanvas = document.getElementById('game-canvas');
             if (!activeCanvas || activeCanvas !== this.canvas) return;
-            if (this.gameState === 'paused' || this.gameState === 'gameOver' || this.gameState === 'victory') return;
-            if (this.gameState === 'menu' || this.mapTransition) return;
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
+            }
+            if (this.gameState === 'gameOver' || this.gameState === 'victory' || this.gameState === 'menu') {
+                this.startGame();
+                return;
+            }
+            if (this.mapTransition) return;
             this.handlePointer(e, true);
+        };
+
+        this.overlayClickHandler = (e) => {
+            if (e.target.closest('.go-start')) {
+                if (this.gameState === 'menu' || this.gameState === 'gameOver' || this.gameState === 'victory') this.startGame();
+            }
+            if (e.target.closest('.th-next') && this.gameState === 'waveClear' && !this.mapTransition) {
+                this.intermissionTimer = 0;
+                this.startNextWave();
+            }
         };
 
         this.pointerMoveHandler = (e) => {
@@ -780,6 +792,14 @@ class TideholdGame {
         // Capture phase so HUD/overlay siblings can't swallow the event first
         this.canvas.style.touchAction = 'none';
         this.canvas.style.cursor = 'crosshair';
+    }
+
+    togglePause() {
+        if (this.gameState === 'playing' || this.gameState === 'waveClear') {
+            this.gameState = 'paused';
+        } else if (this.gameState === 'paused') {
+            this.gameState = this.waveActive || this.enemies.length ? 'playing' : 'waveClear';
+        }
     }
 
     setTowerType(type) {
@@ -984,6 +1004,7 @@ class TideholdGame {
         if (this.keyupHandler) document.removeEventListener('keyup', this.keyupHandler);
         if (this.pointerDownHandler) this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
         if (this.pointerMoveHandler) this.canvas.removeEventListener('pointermove', this.pointerMoveHandler);
+        if (this.overlayClickHandler) this.view?.overlay?.root?.removeEventListener('click', this.overlayClickHandler);
 
         const panel = document.getElementById('game-stats-panel');
         if (panel) {

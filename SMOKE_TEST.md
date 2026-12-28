@@ -45,11 +45,19 @@ Run `npm run dev` and open http://localhost:8000 before testing.
 9. Tidehold — tower cards show role and stats, upgrade cards show what changes, 1-3 choose a tower, click a brass ring to build, click a tower to upgrade, Space calls the next wave, three maps in sequence
 10. Marble Noble — pick a board from its picture, lift one marble, tap to jump, captured marbles roll into the groove, undo brings them back, solve or get stuck
 
-## Mobile (optional)
+## Mobile
 
 - [ ] On a phone, the room sits above a two-column cover list with no sideways scroll
-- [ ] Breakout touch buttons move paddle
-- [ ] Tetris touch buttons move/rotate pieces
+- [ ] Each game can be started with a tap
+- [ ] Pause button in the header pauses and resumes
+- [ ] Neon Shards: drag moves the paddle, tap launches
+- [ ] Star Siege: drag moves the ship, hold fires
+- [ ] Tetra Stack: buttons and swipes move, rotate, drop
+- [ ] Rivet Rage: stick moves, DASH works after Jet Boots
+- [ ] Mousetrap: turn buttons and swipes steer the mouse
+- [ ] Containment Grid: tap fires a wall, TURN flips direction
+- [ ] Mini Golf, Circuit Breaker, Tidehold, Marble Noble remain playable by tap/drag
+- [ ] Tidehold tower cards fit under the canvas and can start the next wave with a tap
 
 ## Asset fallback
 

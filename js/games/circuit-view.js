@@ -1209,14 +1209,14 @@ class CircuitView {
             html = s === 'menu'
                 ? `<h1><span>CIRCUIT</span><span>BREAKER</span></h1>
                    <div class="cb-how">
-                       <div>${CB_ICONS.turn}<b>CLICK</b></div>
+                       <div>${CB_ICONS.turn}<b>${isTouchPlay() ? 'TAP' : 'CLICK'}</b></div>
                        <i>${CB_ICONS.arrow}</i>
                        <div>${CB_ICONS.link}<b>CONNECT</b></div>
                        <i>${CB_ICONS.arrow}</i>
                        <div>${CB_ICONS.bulb}<b>THROW</b></div>
                    </div>`
                 : `<h2>BURNED OUT</h2><h3>${Utils.formatScore(g.score)}</h3>`;
-            html += `<div class="go-start">PRESS SPACE</div><small>BEST ${best}</small>`;
+            html += `<div class="go-start">${startLabel()}</div><small>BEST ${best}</small>`;
         } else if (s === 'paused') {
             html = '<h2>PAUSED</h2>';
         }

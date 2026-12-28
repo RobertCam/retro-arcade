@@ -616,9 +616,9 @@ class TetraView {
         o.set('banner', this.banner && run ? `<div class="ts-banner n${this.banner.count}"><b>${this.banner.text}</b><span>+${Utils.formatScore(this.banner.score)}</span></div>` : '', 'ts-mid');
         o.set('notice', this.notice && run ? `<div class="ts-notice"><small>LEVEL</small><b>${this.notice.level}</b></div>` : '', 'ts-low');
         let full = '';
-        if (s === 'menu') full = '<h1>TETRA<br>STACK</h1><div class="go-start">PRESS SPACE</div>';
+        if (s === 'menu') full = `<h1>TETRA<br>STACK</h1><div class="go-start">${startLabel()}</div>`;
         else if (s === 'paused') full = '<h2>PAUSED</h2><kbd>P</kbd>';
-        else if (s === 'gameOver') full = `<h2 class="over">STACKED OUT</h2><h3>${Utils.formatScore(g.score)}</h3><div class="go-start">PRESS SPACE</div>`;
+        else if (s === 'gameOver') full = `<h2 class="over">STACKED OUT</h2><h3>${Utils.formatScore(g.score)}</h3><div class="go-start">${startLabel()}</div>`;
         o.set('full', full, full ? `ts-full ${s}` : '');
     }
 

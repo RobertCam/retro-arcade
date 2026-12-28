@@ -70,6 +70,8 @@ class SpaceInvadersGame {
         this.spriteManager = null;
 
         this.keys = {};
+        this.touchFiring = false;
+        this.pointerAim = false;
         this.lastTime = 0;
         this.tickerCallback = null;
         this.rafId = null;
@@ -275,6 +277,49 @@ class SpaceInvadersGame {
         this.keyupHandler = (e) => { this.keys[e.code] = false; };
         document.addEventListener('keydown', this.keydownHandler);
         document.addEventListener('keyup', this.keyupHandler);
+
+        if (this.isPreview) return;
+        this.pointerDownHandler = (e) => {
+            if (arcadeDialogOpen()) return;
+            if (document.getElementById('game-canvas') !== this.canvas) return;
+            if (this.gameState === 'menu' || this.gameState === 'gameOver') {
+                this.startGame();
+                return;
+            }
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
+            }
+            if (this.gameState !== 'playing') return;
+            this.pointerAim = true;
+            this.touchFiring = isTouchPlay();
+            this.canvas.setPointerCapture?.(e.pointerId);
+            this.moveShipToClientX(e.clientX);
+            this.firePlayerBullet();
+        };
+        this.pointerMoveHandler = (e) => {
+            if (!this.pointerAim || this.gameState !== 'playing') return;
+            this.moveShipToClientX(e.clientX);
+        };
+        this.pointerUpHandler = () => {
+            this.pointerAim = false;
+            this.touchFiring = false;
+        };
+        this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
+        this.canvas.addEventListener('pointermove', this.pointerMoveHandler);
+        this.canvas.addEventListener('pointerup', this.pointerUpHandler);
+        this.canvas.addEventListener('pointercancel', this.pointerUpHandler);
+        this.canvas.style.touchAction = 'none';
+    }
+
+    togglePause() {
+        if (this.gameState === 'playing') this.gameState = 'paused';
+        else if (this.gameState === 'paused') this.gameState = 'playing';
+    }
+
+    moveShipToClientX(clientX) {
+        const p = canvasPoint(this.canvas, clientX, 0);
+        this.player.x = Math.max(30, Math.min(this.width - 30, p.x));
     }
 
     startGame() {
@@ -495,6 +540,8 @@ class SpaceInvadersGame {
             this.playerMoveDir = 1;
         }
         this.player.x = Math.max(30, Math.min(this.width - 30, this.player.x));
+
+        if (this.touchFiring) this.firePlayerBullet();
 
         this.updatePlayerBullet(dtNorm);
         this.updateAliens(dt);
@@ -1194,9 +1241,9 @@ class SpaceInvadersGame {
         this.addCenterText(layer, 'STAR SIEGE', 0x7dffef, 44, -100);
         const best = highScoreManager.getTopScore('space-invaders');
         this.addCenterText(layer, `BEST  ${Utils.formatScore(best)}`, 0xd4a0ff, 18, -55);
-        this.addCenterText(layer, '← → Move     SPACE Fire', 0xe8eef8, 16, -5);
+        this.addCenterText(layer, isTouchPlay() ? 'Drag to move     Hold FIRE' : '← → Move     SPACE Fire', 0xe8eef8, 16, -5);
         this.addCenterText(layer, 'Watch for dive-bombing squadrons.', 0x9aabc4, 15, 28);
-        this.addCenterText(layer, 'PRESS SPACE TO START', 0xffe566, 20, 72);
+        this.addCenterText(layer, startLabel('siege'), 0xffe566, 20, 72);
         if (this.gameState === 'gameOver') {
             this.addCenterText(layer, 'GAME OVER', 0xff5a5a, 34, -140);
         }
@@ -1269,6 +1316,12 @@ class SpaceInvadersGame {
     cleanup() {
         document.removeEventListener('keydown', this.keydownHandler);
         document.removeEventListener('keyup', this.keyupHandler);
+        if (this.pointerDownHandler) this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+        if (this.pointerMoveHandler) this.canvas.removeEventListener('pointermove', this.pointerMoveHandler);
+        if (this.pointerUpHandler) {
+            this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+            this.canvas.removeEventListener('pointercancel', this.pointerUpHandler);
+        }
         if (this.rafId) {
             cancelAnimationFrame(this.rafId);
             this.rafId = null;

@@ -294,6 +294,54 @@ class TetrisGame {
 
         document.addEventListener('keydown', this.keydownHandler);
         document.addEventListener('keyup', this.keyupHandler);
+
+        if (this.isPreview) return;
+        this.gesture = null;
+        this.pointerDownHandler = (e) => {
+            if (arcadeDialogOpen()) return;
+            if (document.getElementById('game-canvas') !== this.canvas) return;
+            if (this.gameState === 'menu' || this.gameState === 'gameOver') {
+                this.startGame();
+                return;
+            }
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
+            }
+            if (this.gameState !== 'playing') return;
+            this.gesture = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+            this.canvas.setPointerCapture?.(e.pointerId);
+        };
+        this.pointerMoveHandler = (e) => {
+            if (!this.gesture || this.gameState !== 'playing') return;
+            const dx = e.clientX - this.gesture.x;
+            const dy = e.clientY - this.gesture.y;
+            if (Math.abs(dx) < 28 && Math.abs(dy) < 28) return;
+            this.gesture.moved = true;
+            if (Math.abs(dx) > Math.abs(dy)) {
+                this.movePiece(dx > 0 ? 1 : -1, 0);
+                this.gesture.x = e.clientX;
+                this.gesture.y = e.clientY;
+            } else if (dy > 36) {
+                this.softDrop();
+                this.gesture.y = e.clientY;
+            }
+        };
+        this.pointerUpHandler = (e) => {
+            const g = this.gesture;
+            this.gesture = null;
+            if (!g || this.gameState !== 'playing') return;
+            const dx = e.clientX - g.x;
+            const dy = e.clientY - g.y;
+            const dt = performance.now() - g.t;
+            if (!g.moved && Math.hypot(dx, dy) < 18) this.rotatePiece(1);
+            else if (dy < -42 && dt < 280) this.hardDrop();
+        };
+        this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
+        this.canvas.addEventListener('pointermove', this.pointerMoveHandler);
+        this.canvas.addEventListener('pointerup', this.pointerUpHandler);
+        this.canvas.addEventListener('pointercancel', this.pointerUpHandler);
+        this.canvas.style.touchAction = 'none';
     }
 
     getRandomPiece() {
@@ -636,6 +684,12 @@ class TetrisGame {
 
         if (this.keydownHandler) document.removeEventListener('keydown', this.keydownHandler);
         if (this.keyupHandler) document.removeEventListener('keyup', this.keyupHandler);
+        if (this.pointerDownHandler) this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+        if (this.pointerMoveHandler) this.canvas.removeEventListener('pointermove', this.pointerMoveHandler);
+        if (this.pointerUpHandler) {
+            this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+            this.canvas.removeEventListener('pointercancel', this.pointerUpHandler);
+        }
         if (this.touchControls) {
             this.touchControls.destroy();
             this.touchControls = null;

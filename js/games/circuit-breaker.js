@@ -394,12 +394,12 @@ class CircuitBreakerGame {
             }
 
             if (this.gameState === 'paused') {
-                if (e.code === 'KeyP' || e.code === 'Space') this.gameState = 'playing';
+                if (e.code === 'KeyP' || e.code === 'Space') this.togglePause();
                 return;
             }
 
             if (e.code === 'KeyP') {
-                this.gameState = 'paused';
+                this.togglePause();
                 return;
             }
             if (e.code === 'Enter' || e.code === 'Space') {
@@ -448,6 +448,10 @@ class CircuitBreakerGame {
                 this.startGame();
                 return;
             }
+            if (this.gameState === 'paused') {
+                this.togglePause();
+                return;
+            }
             if (this.gameState !== 'playing' || this.energyLock) return;
             const at = this.boardPoint(e);
             if (at?.lever) this.energize();
@@ -487,6 +491,11 @@ class CircuitBreakerGame {
             this.selCol = nc;
             this.selRow = nr;
         }
+    }
+
+    togglePause() {
+        if (this.gameState === 'playing') this.gameState = 'paused';
+        else if (this.gameState === 'paused') this.gameState = 'playing';
     }
 
     startGame() {

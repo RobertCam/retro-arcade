@@ -18,7 +18,7 @@ A lightweight, performant online retro arcade featuring classic games with moder
 
 - No accounts required
 - Local high score tracking (top 10 per game)
-- Mobile-responsive lobby with touch controls in select games
+- Playable on phones and tablets, with tap, drag, swipe, and on-screen controls
 - PixiJS / Three.js WebGL rendering with procedural graphics and optional illustrated assets
 - Particle effects, screen shake, CRT overlay, and theme support
 - Procedural chiptune music + layered SFX via Web Audio API with mute toggle in the lobby and in-game header
@@ -64,15 +64,17 @@ vercel
 
 ## Game Controls
 
+On a phone or tablet, tap menus to start, use the pause button in the header, and play with drag, tap, swipe, or the on-screen controls.
+
 ### Neon Shards (Breakout)
-- **Arrow Keys**: Move paddle
-- **Space**: Start / Pause
+- **Arrow Keys** or **drag**: Move paddle
+- **Space** or **tap**: Start / launch
 - **P**: Pause
 
 ### Containment Grid (Jezzball)
-- **Mouse**: Draw lines
-- **Control**: Change line direction
-- **Space**: Start
+- **Mouse / tap**: Fire a wall
+- **Control** or **TURN**: Change line direction
+- **Space** or **tap**: Start
 - **R**: Reset
 
 ### Hyper Runners (Micro Racing)
@@ -81,30 +83,31 @@ vercel
 - **R**: Reset
 
 ### Rivet Rage
-- **Arrow Keys / WASD**: Move
+- **Arrow Keys / WASD** or **on-screen stick**: Move
 - **Auto-aim**: Weapons fire at nearest enemies
-- **1 / 2 / 3** (or click): Pick level-up upgrade
+- **1 / 2 / 3** (or tap): Pick level-up upgrade
+- **DASH**: Dash, once you have Jet Boots
 - **Space / P**: Pause
 - **R**: Reset
 
 ### Tetra Stack (Tetris)
-- **Arrow Keys**: Move / Rotate
-- **Down**: Soft drop
-- **Space**: Hard drop
-- **X**: Rotate
+- **Arrow Keys**, **swipe**, or **buttons**: Move
+- **Down** or **swipe down**: Soft drop
+- **Space**, **swipe up**, or **drop button**: Hard drop
+- **X**, **tap**, or **rotate button**: Rotate
 - **P**: Pause
 
 ### Mousetrap (Mouse Pac-Man)
-- **← → / A D**: Turn left/right (camera-relative); you always run forward
-- **↓ / S**: Reverse immediately
+- **← → / A D**, **swipe**, or **turn buttons**: Turn left/right (camera-relative); you always run forward
+- **↓ / S**, **swipe down**, or **reverse**: Reverse immediately
 - **↑ / W**: Cancel a buffered turn / keep lane
-- **Space**: Start / Pause
+- **Space** or **tap**: Start / Pause
 - **P**: Pause
 - **Mini-map**: Classic top-down view of you, cats, and cheese
 
 ### Mini Putt (Mini Golf)
-- **Mouse**: Drag from ball to aim and set power
-- **Space**: Start
+- **Mouse / finger**: Drag from ball to aim and set power
+- **Space** or **tap**: Start
 - **P**: Pause
 
 ### Tidehold
@@ -120,7 +123,7 @@ vercel
 - **Click** a marble to lift it and choose the opening well, then jump marbles over a neighbor into an empty well
 - Cross and French boards jump straight up, down, left, or right. The triangle also jumps along its slopes
 - On the French Court, leaving the center empty cannot finish with one marble
-- **Drag** the table to orbit · **Scroll** to zoom
+- **Drag** the table to orbit · **Scroll** or **pinch** to zoom
 - **1 / 2 / 3**: Classic Cross / Tavern Triangle / French Court
 - **Z**: Undo · **H**: Hint
 - **Space**: Classic opening / Pause

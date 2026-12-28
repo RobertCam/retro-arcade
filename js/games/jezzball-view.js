@@ -743,11 +743,11 @@ class ContainmentView {
         o.set('time', run ? `<div class="cg-tube ${time <= 10 ? 'hot' : ''}" style="${css}"><i style="height:${Math.round((g.timeLeft / 60) * 200) / 2}%"></i></div><b class="${time <= 10 ? 'hot' : ''}">${time}</b>` : '', 'cg-side cg-time');
         o.set('gain', run && this.gain ? `<div class="cg-gain">${this.gain.text}</div>` : '', 'cg-mid');
         let full = '';
-        if (s === 'menu') full = '<h1><span>CONTAINMENT</span>GRID</h1><div class="go-start">PRESS SPACE</div>';
-        else if (s === 'ready') full = `<h2>${this.style.name}</h2><div class="cg-balls" style="${css}">${'<i></i>'.repeat(Math.min(24, g.balls.length))}</div><div class="go-start">PRESS SPACE</div>`;
+        if (s === 'menu') full = `<h1><span>CONTAINMENT</span>GRID</h1><div class="go-start">${startLabel()}</div>`;
+        else if (s === 'ready') full = `<h2>${this.style.name}</h2><div class="cg-balls" style="${css}">${'<i></i>'.repeat(Math.min(24, g.balls.length))}</div><div class="go-start">${startLabel()}</div>`;
         else if (s === 'cleared') full = '<h2>CONTAINED!</h2>';
         else if (s === 'paused') full = '<h2>PAUSED</h2><kbd>P</kbd>';
-        else if (s === 'gameOver') full = `<h2 class="over">MELTDOWN</h2><h3>${Utils.formatScore(g.score)}</h3><div class="go-start">PRESS SPACE</div>`;
+        else if (s === 'gameOver') full = `<h2 class="over">MELTDOWN</h2><h3>${Utils.formatScore(g.score)}</h3><div class="go-start">${startLabel()}</div>`;
         o.set('full', full, full ? `cg-full ${s}` : '');
     }
 
