@@ -32,7 +32,6 @@ class BreakoutGame {
         this.level = 1;
         this.baseBallSpeed = 7.2;
         this.paddleSpeed = 14;
-        this.gameAssets = null;
         this.touchControls = null;
         this.onReady = null;
         
@@ -79,17 +78,12 @@ class BreakoutGame {
         
         // PixiJS sprites (only for main game)
         if (!this.isPreview) {
-            this.paddleSprite = null;
-            this.ballSprite = null;
             this.brickSprites = [];
             this.powerUpSprites = [];
-            this.ballSprites = [];
             this.backgroundSprite = null;
         }
         
         // Animation arrays
-        this.lifeLossAnimations = [];
-        this.uiAnimations = [];
         
         // Motion trails for balls
         this.ballTrail = new MotionTrail(15, 0.92);
@@ -99,14 +93,22 @@ class BreakoutGame {
         this.powerUpTypes = {
             MULTI_BALL: { color: '#ff4dff', label: 'MULTI', name: 'Multi Ball', hint: 'Two extra balls' },
             LARGE_PADDLE: { color: '#3dff7a', label: 'WIDE', name: 'Wide Paddle', hint: 'Bigger paddle' },
-            EXTRA_LIFE: { color: '#ffd24a', label: 'LIFE', name: 'Extra Life', hint: '+1 life' }
+            EXTRA_LIFE: { color: '#ffd24a', label: 'LIFE', name: 'Extra Life', hint: '+1 life' },
+            SLOW_BALL: { color: '#66ccff', label: 'SLOW', name: 'Slow Ball', hint: 'Balls ease off for a while' },
+            FIREBALL: { color: '#ff6a2a', label: 'FIRE', name: 'Fireball', hint: 'Balls burn through bricks' },
+            LASER: { color: '#ff3355', label: 'LASER', name: 'Laser Paddle', hint: 'Paddle fires upward shots' },
+            CATCH: { color: '#c8a0ff', label: 'CATCH', name: 'Catch', hint: 'Paddle holds the ball' },
+            SHIELD: { color: '#7dffef', label: 'SHIELD', name: 'Floor Shield', hint: 'One save at the bottom' }
         };
-        this.levelBanner = null;
+        this.timedPower = { slow: 0, fire: 0, laser: 0, catch: 0 };
+        this.shieldActive = false;
+        this.lasers = [];
+        this.laserCooldown = 0;
+        this.caughtBalls = [];
         this.powerUpToast = null;
         this.livesGrantedThisLevel = 0;
         
         // Game state for turn management
-        this.waitingForNextTurn = false;
         this.hasProcessedBallLoss = false; // Track if ball loss has been processed this turn
         
         // Paddle power-up state
@@ -165,7 +167,12 @@ class BreakoutGame {
     async finishGraphicsInit() {
         this.spriteManager = new SpriteManager(this.graphics);
         this.nesEffects = this.graphics.getScreenEffects();
-        this.gameAssets = new GameAssetHelper(this.spriteManager, 'breakout');
+        // The stock vignette is a flat grey sheet over the whole screen
+        this.nesEffects.crtVignetteIntensity = 0;
+        this.nesEffects.crtScanlineIntensity = 0.05;
+        this.canvas.classList.add('fit-canvas');
+        this.overlay = new GameOverlay(this.canvas, 'shards-overlay');
+        this.fx = new ShardsFx(this);
 
         this.themeManager = new ThemeManager(this.graphics);
         this.currentTheme = null;
@@ -173,10 +180,6 @@ class BreakoutGame {
         this.initBrickAnimations();
         this.applyTheme();
 
-        if (this.gameAssets) {
-            await this.gameAssets.preloadAll();
-        }
-        await this.initSprites();
 
         this.updateBrickSprites();
 
@@ -203,32 +206,10 @@ class BreakoutGame {
         if (this.currentTheme && this.currentTheme.colors.paddle) {
             const paddleColor = this.currentTheme.colors.paddle;
             this.paddle.color = '#' + paddleColor.toString(16).padStart(6, '0');
-            // Update paddle sprite color
-            if (this.paddleSprite) {
-                this.redrawPaddleSprite();
-            }
         }
-        
-        // Update ball color
+
         if (this.currentTheme && this.currentTheme.colors.ball) {
-            const ballColor = this.currentTheme.colors.ball;
-            this.ball.color = '#' + ballColor.toString(16).padStart(6, '0');
-            // Update ball sprite color
-            if (this.ballSprite) {
-                this.ballSprite.clear();
-                // Outer glow
-                this.ballSprite.beginFill(ballColor, 0.5);
-                this.ballSprite.drawCircle(this.ball.radius, this.ball.radius, this.ball.radius + 2);
-                this.ballSprite.endFill();
-                // Main ball
-                this.ballSprite.beginFill(ballColor);
-                this.ballSprite.drawCircle(this.ball.radius, this.ball.radius, this.ball.radius);
-                this.ballSprite.endFill();
-                // Highlight
-                this.ballSprite.beginFill(this.lightenColor(ballColor, 0.5), 0.6);
-                this.ballSprite.drawCircle(this.ball.radius - 2, this.ball.radius - 2, this.ball.radius * 0.4);
-                this.ballSprite.endFill();
-            }
+            this.ball.color = '#' + this.currentTheme.colors.ball.toString(16).padStart(6, '0');
         }
     }
     
@@ -250,54 +231,166 @@ class BreakoutGame {
         }
     }
     
-    createProceduralPaddle() {
-        const paddleColor = parseInt(this.paddle.color.replace('#', ''), 16);
-        const graphics = new PIXI.Graphics();
-        graphics.beginFill(paddleColor);
-        graphics.drawRoundedRect(0, 0, this.paddle.width, this.paddle.height, 3);
-        graphics.endFill();
-        graphics.lineStyle(2, this.lightenColor(paddleColor, 0.4), 0.8);
-        graphics.drawRoundedRect(0, 0, this.paddle.width, this.paddle.height, 3);
-        return graphics;
-    }
-
-    createProceduralBall() {
-        const ballColor = parseInt(this.ball.color.replace('#', ''), 16);
-        const graphics = new PIXI.Graphics();
-        graphics.beginFill(ballColor, 0.5);
-        graphics.drawCircle(this.ball.radius, this.ball.radius, this.ball.radius + 2);
-        graphics.endFill();
-        graphics.beginFill(ballColor);
-        graphics.drawCircle(this.ball.radius, this.ball.radius, this.ball.radius);
-        graphics.endFill();
-        graphics.beginFill(this.lightenColor(ballColor, 0.5), 0.6);
-        graphics.drawCircle(this.ball.radius - 2, this.ball.radius - 2, this.ball.radius * 0.4);
-        graphics.endFill();
-        return graphics;
-    }
-
-    async initSprites() {
-        if (this.isPreview) return;
-
-        this.paddleSprite = await this.gameAssets.loadSprite('paddle', () => this.createProceduralPaddle());
-        if (this.paddleSprite) {
-            this.paddleSprite.x = this.paddle.x;
-            this.paddleSprite.y = this.paddle.y;
-            this.graphics.addToLayer(this.paddleSprite, 'foreground');
-        }
-
-        this.ballSprite = await this.gameAssets.loadSprite('ball', () => this.createProceduralBall());
-        if (this.ballSprite) {
-            this.ballSprite.x = this.ball.x - this.ball.radius;
-            this.ballSprite.y = this.ball.y - this.ball.radius;
-            this.graphics.addToLayer(this.ballSprite, 'foreground');
-        }
-
-        this.updateBrickSprites();
-    }
-
     getBallSpeed() {
-        return this.baseBallSpeed * (1 + (this.level - 1) * 0.12);
+        const base = this.baseBallSpeed * (1 + (this.level - 1) * 0.12);
+        return this.timedPower.slow > 0 ? base * 0.62 : base;
+    }
+
+    nowMs() {
+        return performance.now();
+    }
+
+    tickTimedPower(deltaTime) {
+        const dt = Number.isFinite(deltaTime) ? deltaTime : 16.67;
+        ['slow', 'fire', 'laser', 'catch'].forEach((key) => {
+            if (this.timedPower[key] > 0) this.timedPower[key] = Math.max(0, this.timedPower[key] - dt);
+        });
+        if (this.timedPower.slow <= 0 && this._slowWasOn) {
+            this._slowWasOn = false;
+            this.applyPace();
+        }
+    }
+
+    clearTimedPower() {
+        this.timedPower = { slow: 0, fire: 0, laser: 0, catch: 0 };
+        this.shieldActive = false;
+        this.lasers = [];
+        this.laserCooldown = 0;
+        this.caughtBalls = [];
+        this._slowWasOn = false;
+        this.releaseCaughtBalls(false);
+    }
+
+    bounceOffBounds(ball) {
+        const minVx = Math.max(1.35, this.getBallSpeed() * 0.24);
+        let bounced = false;
+        if (ball.x - ball.radius <= 0) {
+            ball.x = ball.radius + 0.6;
+            ball.vx = Math.max(minVx, Math.abs(ball.vx) || minVx);
+            bounced = true;
+        } else if (ball.x + ball.radius >= this.width) {
+            ball.x = this.width - ball.radius - 0.6;
+            ball.vx = -Math.max(minVx, Math.abs(ball.vx) || minVx);
+            bounced = true;
+        }
+        if (ball.y - ball.radius <= 0) {
+            ball.y = ball.radius + 0.6;
+            ball.vy = Math.max(Math.abs(ball.vy), this.getBallSpeed() * 0.35);
+            bounced = true;
+        }
+        if (this.shieldActive && ball.vy > 0 && ball.y + ball.radius >= this.height - 8) {
+            ball.y = this.height - 8 - ball.radius;
+            ball.vy = -Math.abs(ball.vy || this.getBallSpeed() * 0.7);
+            this.shieldActive = false;
+            bounced = true;
+        }
+        return bounced;
+    }
+
+    catchBallOnPaddle(ball) {
+        if (this.timedPower.catch <= 0 || ball.stuck) return false;
+        ball.stuck = true;
+        ball.stuckOffset = ball.x - (this.paddle.x + this.paddle.width / 2);
+        ball.vx = 0;
+        ball.vy = 0;
+        ball.y = this.paddle.y - ball.radius - 1;
+        this.caughtBalls.push(ball);
+        return true;
+    }
+
+    followCaughtBalls() {
+        const live = [this.ball, ...this.balls];
+        live.forEach((ball) => {
+            if (!ball?.stuck) return;
+            const maxOff = this.paddle.width / 2 - ball.radius;
+            ball.stuckOffset = Math.max(-maxOff, Math.min(maxOff, ball.stuckOffset || 0));
+            ball.x = this.paddle.x + this.paddle.width / 2 + ball.stuckOffset;
+            ball.y = this.paddle.y - ball.radius - 1;
+            ball.vx = 0;
+            ball.vy = 0;
+        });
+    }
+
+    releaseCaughtBalls(launch = true) {
+        const live = [this.ball, ...(this.balls || [])];
+        live.forEach((ball) => {
+            if (!ball?.stuck) return;
+            ball.stuck = false;
+            if (launch) {
+                const hitPos = (ball.x - (this.paddle.x + this.paddle.width / 2)) / (this.paddle.width / 2);
+                this.applyPaddleBounce(ball, hitPos);
+            }
+        });
+        this.caughtBalls = [];
+    }
+
+    fireLasers() {
+        if (this.timedPower.laser <= 0 || this.laserCooldown > 0) return;
+        this.laserCooldown = 280;
+        const y = this.paddle.y - 4;
+        this.lasers.push({ x: this.paddle.x + 10, y, vy: -11, w: 4, h: 14 });
+        this.lasers.push({ x: this.paddle.x + this.paddle.width - 10, y, vy: -11, w: 4, h: 14 });
+        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'hit');
+    }
+
+    updateLasers(frame) {
+        if (this.laserCooldown > 0) this.laserCooldown -= frame * 16.67;
+        if (this.timedPower.laser > 0) this.fireLasers();
+        for (let i = this.lasers.length - 1; i >= 0; i--) {
+            const shot = this.lasers[i];
+            shot.y += shot.vy * frame;
+            let hit = shot.y < -20;
+            if (!hit) {
+                for (let b = this.bricks.length - 1; b >= 0; b--) {
+                    const brick = this.bricks[b];
+                    if (brick.destroyed) continue;
+                    if (shot.x > brick.x && shot.x < brick.x + brick.width &&
+                        shot.y < brick.y + brick.height && shot.y + shot.h > brick.y) {
+                        brick.destroyed = true;
+                        this.score += 10;
+                        if (brick.sprite && !this.isPreview) this.animateBrickBreak(brick);
+                        if (brick.sprite && !this.isPreview) brick.sprite.visible = false;
+                        if (brick.hasPowerUp) {
+                            this.dropPowerUp(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.powerUpType);
+                        }
+                        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'break');
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (hit) this.lasers.splice(i, 1);
+        }
+    }
+
+    hitBrickWithBall(ball, brick) {
+        brick.destroyed = true;
+        this.score += 10;
+        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'break');
+        if (brick.sprite && !this.isPreview) {
+            this.animateBrickBreak(brick);
+            brick.sprite.visible = false;
+        }
+        if (brick.hasPowerUp) {
+            this.dropPowerUp(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.powerUpType);
+        }
+        if (this.timedPower.fire > 0) return;
+
+        const ballLeft = ball.x - ball.radius;
+        const ballRight = ball.x + ball.radius;
+        const ballTop = ball.y - ball.radius;
+        const ballBottom = ball.y + ball.radius;
+        const overlapX = Math.min(ballRight - brick.x, brick.x + brick.width - ballLeft);
+        const overlapY = Math.min(ballBottom - brick.y, brick.y + brick.height - ballTop);
+        const dx = ball.x - (brick.x + brick.width / 2);
+        const dy = ball.y - (brick.y + brick.height / 2);
+        if (overlapX < overlapY) {
+            ball.vx = -ball.vx;
+            ball.x = dx > 0 ? brick.x + brick.width + ball.radius : brick.x - ball.radius;
+        } else {
+            ball.vy = -ball.vy;
+            ball.y = dy > 0 ? brick.y + brick.height + ball.radius : brick.y - ball.radius;
+        }
     }
 
     applyPace() {
@@ -394,197 +487,93 @@ class BreakoutGame {
     }
     
     createThemedBrick(brick, brickColor, themeName) {
-        const brickContainer = new PIXI.Container();
-        const w = brick.width;
-        const h = brick.height;
-        
-        switch (themeName) {
-            case 'space':
-                // Space theme: rounded corners with glow
-                const spaceBrick = new PIXI.Graphics();
-                // Outer glow
-                spaceBrick.beginFill(brickColor, 0.3);
-                spaceBrick.drawRoundedRect(-2, -2, w + 4, h + 4, 4);
-                spaceBrick.endFill();
-                // Main brick
-                spaceBrick.beginFill(brickColor);
-                spaceBrick.drawRoundedRect(0, 0, w, h, 3);
-                spaceBrick.endFill();
-                // Highlight
-                spaceBrick.beginFill(this.lightenColor(brickColor, 0.4), 0.6);
-                spaceBrick.drawRoundedRect(2, 2, w - 4, h / 3, 2);
-                spaceBrick.endFill();
-                // Border
-                spaceBrick.lineStyle(1, this.lightenColor(brickColor, 0.5), 0.8);
-                spaceBrick.drawRoundedRect(0, 0, w, h, 3);
-                brickContainer.addChild(spaceBrick);
-                break;
-                
-            case 'underwater':
-                // Underwater theme: wavy top edge, bubble-like
-                const waterBrick = new PIXI.Graphics();
-                waterBrick.beginFill(brickColor);
-                // Wavy top
-                waterBrick.moveTo(0, h * 0.3);
-                for (let x = 0; x <= w; x += 5) {
-                    const waveY = h * 0.3 + Math.sin(x * 0.3) * 2;
-                    waterBrick.lineTo(x, waveY);
+        const box = new PIXI.Container();
+        const cache = this.brickTextures || (this.brickTextures = {});
+        const key = `${themeName}-${brickColor}`;
+        if (!cache[key]) cache[key] = this.paintBrick(brick.width, brick.height, brickColor, themeName);
+        const s = new PIXI.Sprite(cache[key]);
+        s.scale.set(1 / 3);
+        s.position.set(-6, -6);
+        box.addChild(s);
+        return box;
+    }
+
+    /** Beveled glass block with a surface that suits the world. */
+    paintBrick(w, h, color, theme) {
+        const hex = (c) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
+        return ShardsFx.paint((w + 12) * 3, (h + 12) * 3, (ctx) => {
+            ctx.scale(3, 3);
+            ctx.translate(6, 6);
+            const r = { jungle: 2, desert: 2, volcano: 3 }[theme] ?? 5;
+            const shape = () => {
+                ctx.beginPath();
+                ctx.roundRect(0, 0, w, h, r);
+            };
+            ctx.shadowColor = hex(color);
+            ctx.shadowBlur = theme === 'neon' || theme === 'space' ? 18 : 9;
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            g.addColorStop(0, hex(this.lightenColor(color, 0.3)));
+            g.addColorStop(0.45, hex(color));
+            g.addColorStop(1, hex(this.darkenColor(color, 0.52)));
+            ctx.fillStyle = g;
+            shape();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.save();
+            shape();
+            ctx.clip();
+            if (theme === 'jungle' || theme === 'desert') {
+                for (let i = 0; i < 70; i++) {
+                    ctx.fillStyle = i % 2 ? 'rgba(0,0,0,0.17)' : 'rgba(255,255,255,0.2)';
+                    ctx.fillRect((i * 37) % w, (i * 13.7) % h, 1.6, 1.2);
                 }
-                waterBrick.lineTo(w, 0);
-                waterBrick.lineTo(0, 0);
-                waterBrick.closePath();
-                waterBrick.endFill();
-                // Rest of brick
-                waterBrick.beginFill(brickColor);
-                waterBrick.drawRect(0, h * 0.3, w, h * 0.7);
-                waterBrick.endFill();
-                // Small bubbles
-                for (let i = 0; i < 2; i++) {
-                    const bx = (i + 1) * w / 3;
-                    const by = h / 2 + Math.sin(bx) * 3;
-                    waterBrick.beginFill(0xffffff, 0.4);
-                    waterBrick.drawCircle(bx, by, 2);
-                    waterBrick.endFill();
+                ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                for (let x = 12; x < w - 8; x += 14) {
+                    ctx.moveTo(x, 6);
+                    ctx.lineTo(x + 8, 6);
+                    ctx.lineTo(x + 8, 13);
+                    ctx.lineTo(x + 3, 13);
+                    ctx.lineTo(x + 3, 9.5);
                 }
-                // Border
-                waterBrick.lineStyle(1, this.lightenColor(brickColor, 0.3), 0.6);
-                waterBrick.drawRect(0, 0, w, h);
-                brickContainer.addChild(waterBrick);
-                break;
-                
-            case 'jungle':
-                // Jungle theme: leaf-like pattern with texture
-                const jungleBrick = new PIXI.Graphics();
-                jungleBrick.beginFill(brickColor);
-                jungleBrick.drawRoundedRect(0, 0, w, h, 2);
-                jungleBrick.endFill();
-                // Leaf veins
-                jungleBrick.lineStyle(1, this.darkenColor(brickColor, 0.2), 0.6);
-                jungleBrick.moveTo(w / 2, 0);
-                jungleBrick.lineTo(w / 2, h);
-                jungleBrick.moveTo(w / 4, h / 2);
-                jungleBrick.lineTo(w * 0.75, h / 2);
-                // Texture dots
-                for (let i = 0; i < 4; i++) {
-                    const dx = (i % 2) * w * 0.6 + w * 0.2;
-                    const dy = Math.floor(i / 2) * h * 0.6 + h * 0.2;
-                    jungleBrick.beginFill(this.darkenColor(brickColor, 0.1), 0.5);
-                    jungleBrick.drawCircle(dx, dy, 1.5);
-                    jungleBrick.endFill();
-                }
-                // Highlight
-                jungleBrick.beginFill(this.lightenColor(brickColor, 0.3), 0.4);
-                jungleBrick.drawRoundedRect(1, 1, w - 2, 4, 1);
-                jungleBrick.endFill();
-                brickContainer.addChild(jungleBrick);
-                break;
-                
-            case 'volcano':
-                // Volcano theme: jagged edges with inner glow
-                const volcanoBrick = new PIXI.Graphics();
-                // Inner glow (lava)
-                volcanoBrick.beginFill(this.lightenColor(brickColor, 0.5), 0.8);
-                volcanoBrick.drawRect(2, 2, w - 4, h - 4);
-                volcanoBrick.endFill();
-                // Main brick
-                volcanoBrick.beginFill(brickColor);
-                // Jagged top edge
-                volcanoBrick.moveTo(0, h);
-                volcanoBrick.lineTo(0, Math.random() * 3);
-                for (let x = 2; x < w - 2; x += 4) {
-                    const jitter = (Math.random() - 0.5) * 3;
-                    volcanoBrick.lineTo(x, jitter);
-                }
-                volcanoBrick.lineTo(w, Math.random() * 3);
-                volcanoBrick.lineTo(w, h);
-                volcanoBrick.closePath();
-                volcanoBrick.endFill();
-                // Hot spots
-                for (let i = 0; i < 3; i++) {
-                    const hx = Math.random() * w;
-                    const hy = Math.random() * h;
-                    volcanoBrick.beginFill(0xffff00, 0.6);
-                    volcanoBrick.drawCircle(hx, hy, 2);
-                    volcanoBrick.endFill();
-                }
-                // Border
-                volcanoBrick.lineStyle(1, this.lightenColor(brickColor, 0.4), 0.9);
-                volcanoBrick.drawRect(0, 0, w, h);
-                brickContainer.addChild(volcanoBrick);
-                break;
-                
-            case 'neon':
-                // Neon theme: sharp edges with strong glow
-                const neonBrick = new PIXI.Graphics();
-                // Outer glow layers
-                neonBrick.beginFill(brickColor, 0.4);
-                neonBrick.drawRect(-3, -3, w + 6, h + 6);
-                neonBrick.endFill();
-                neonBrick.beginFill(brickColor, 0.6);
-                neonBrick.drawRect(-1, -1, w + 2, h + 2);
-                neonBrick.endFill();
-                // Main brick
-                neonBrick.beginFill(brickColor);
-                neonBrick.drawRect(0, 0, w, h);
-                neonBrick.endFill();
-                // Inner highlight
-                neonBrick.beginFill(this.lightenColor(brickColor, 0.6), 0.8);
-                neonBrick.drawRect(1, 1, w - 2, 3);
-                neonBrick.endFill();
-                // Corner accents
-                neonBrick.lineStyle(2, this.lightenColor(brickColor, 0.8), 1);
-                neonBrick.moveTo(0, 0);
-                neonBrick.lineTo(6, 0);
-                neonBrick.lineTo(0, 6);
-                neonBrick.moveTo(w, 0);
-                neonBrick.lineTo(w - 6, 0);
-                neonBrick.lineTo(w, 6);
-                brickContainer.addChild(neonBrick);
-                break;
-                
-            case 'desert':
-                // Desert theme: rounded with sand texture
-                const desertBrick = new PIXI.Graphics();
-                desertBrick.beginFill(brickColor);
-                desertBrick.drawRoundedRect(0, 0, w, h, 4);
-                desertBrick.endFill();
-                // Sand texture (small dots)
-                for (let i = 0; i < 8; i++) {
-                    const sx = Math.random() * w;
-                    const sy = Math.random() * h;
-                    const grainColor = Math.random() > 0.5 ? this.lightenColor(brickColor, 0.2) : this.darkenColor(brickColor, 0.1);
-                    desertBrick.beginFill(grainColor, 0.5);
-                    desertBrick.drawCircle(sx, sy, 1);
-                    desertBrick.endFill();
-                }
-                // Highlight
-                desertBrick.beginFill(this.lightenColor(brickColor, 0.3), 0.5);
-                desertBrick.drawRoundedRect(1, 1, w - 2, 4, 2);
-                desertBrick.endFill();
-                // Border
-                desertBrick.lineStyle(1, this.lightenColor(brickColor, 0.2), 0.7);
-                desertBrick.drawRoundedRect(0, 0, w, h, 4);
-                brickContainer.addChild(desertBrick);
-                break;
-                
-            default:
-                // Default: enhanced rectangle with border/glow
-                const mainRect = this.spriteManager.createRect(w, h, brickColor);
-                const border = new PIXI.Graphics();
-                border.lineStyle(2, this.lightenColor(brickColor, 0.3), 0.8);
-                border.drawRect(0, 0, w, h);
-                border.endFill();
-                const highlight = new PIXI.Graphics();
-                highlight.beginFill(this.lightenColor(brickColor, 0.2), 0.5);
-                highlight.drawRect(2, 2, w - 4, 5);
-                highlight.endFill();
-                brickContainer.addChild(mainRect);
-                brickContainer.addChild(border);
-                brickContainer.addChild(highlight);
-                break;
-        }
-        
-        return brickContainer;
+                ctx.stroke();
+            } else if (theme === 'volcano') {
+                ctx.strokeStyle = 'rgba(60,8,0,0.55)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(8, 0);
+                ctx.lineTo(18, 9);
+                ctx.lineTo(13, h);
+                ctx.moveTo(18, 9);
+                ctx.lineTo(40, 6);
+                ctx.lineTo(50, h);
+                ctx.moveTo(40, 6);
+                ctx.lineTo(56, 0);
+                ctx.moveTo(47, 14);
+                ctx.lineTo(w, 9);
+                ctx.stroke();
+            } else {
+                ctx.fillStyle = 'rgba(255,255,255,0.15)';
+                [[10, 13], [30, 5], [54, 18]].forEach(([x, q]) => {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x + q, 0);
+                    ctx.lineTo(x + q - 11, h);
+                    ctx.lineTo(x - 11, h);
+                    ctx.fill();
+                });
+            }
+            ctx.fillStyle = 'rgba(255,255,255,0.45)';
+            ctx.fillRect(3, 1.6, w - 6, 2.2);
+            ctx.fillStyle = 'rgba(0,0,0,0.28)';
+            ctx.fillRect(0, h - 3, w, 3);
+            ctx.restore();
+            ctx.strokeStyle = hex(this.lightenColor(color, 0.45));
+            ctx.lineWidth = 1;
+            shape();
+            ctx.stroke();
+        });
     }
     
     lightenColor(color, amount) {
@@ -607,35 +596,20 @@ class BreakoutGame {
         const powerUp = this.powerUpTypes[type] || this.powerUpTypes.MULTI_BALL;
         const color = parseInt(powerUp.color.replace('#', ''), 16);
         const indicator = new PIXI.Graphics();
-
-        indicator.beginFill(color, 0.55);
-        indicator.drawRoundedRect(-3, -3, width + 6, height + 6, 4);
-        indicator.endFill();
-        indicator.lineStyle(2, color, 1);
-        indicator.drawRoundedRect(2, 2, width - 4, height - 4, 3);
-
-        const badge = new PIXI.Text(powerUp.label, new PIXI.TextStyle({
-            fontFamily: 'Courier New',
-            fontSize: 9,
-            fill: 0xffffff,
-            fontWeight: 'bold',
-            stroke: 0x000000,
-            strokeThickness: 3
-        }));
-        badge.anchor.set(0.5);
-        badge.x = width / 2;
-        badge.y = height / 2;
-        brickContainer.addChild(badge);
-        
-        // Add animation data for pulsing effect
-        indicator.userData = {
-            pulsePhase: Math.random() * Math.PI * 2,
-            pulseSpeed: 0.1
-        };
-        
-        brickContainer.addChildAt(indicator, 0); // Add at bottom so it's behind the brick
-        
-        // Store reference for animation
+        indicator.roundRect(-3, -3, width + 6, height + 6, 7).stroke({ width: 2.4, color: 0xffffff, alpha: 1 });
+        brickContainer.addChild(indicator);
+        const plate = new PIXI.Graphics();
+        plate.roundRect(width / 2 - 15, 1, 30, height - 2, 8).fill({ color: 0x0a0818, alpha: 0.82 });
+        brickContainer.addChild(plate);
+        const cache = this.badgeTextures || (this.badgeTextures = {});
+        if (!cache[type]) {
+            cache[type] = PIXI.Texture.from(ShardsFx.icon(type, 96, powerUp.color));
+            cache[type].source.scaleMode = 'linear';
+        }
+        const icon = new PIXI.Sprite(cache[type]);
+        icon.width = icon.height = 16;
+        icon.position.set(width / 2 - 8, height / 2 - 8);
+        brickContainer.addChild(icon);
         brickContainer.powerUpIndicator = indicator;
     }
     
@@ -765,12 +739,16 @@ class BreakoutGame {
             this.keys[e.code] = true;
             
             if (e.code === 'Space') {
+                e.preventDefault();
+                if (e.repeat) return;
                 if (this.gameState === 'menu') {
                     this.startGame();
                 } else if (this.gameState === 'gameOver') {
                     this.startGame();
-                } else if (this.waitingForNextTurn) {
-                    this.startNextTurn();
+                } else if (this.gameState === 'serve') {
+                    this.launch();
+                } else if (this.gameState === 'playing') {
+                    this.releaseCaughtBalls(true);
                 }
             }
             
@@ -887,25 +865,22 @@ class BreakoutGame {
     }
     
     startGame() {
-        this.gameState = 'playing';
         this.score = 0;
         this.lives = 3;
         this.level = 1;
         this.paddlePowerUpActive = false;
-        this.waitingForNextTurn = false;
         this.hasProcessedBallLoss = false;
+        this.clearTimedPower();
         this.paddle.width = this.paddle.baseWidth;
         this.paddle.x = this.width / 2 - this.paddle.width / 2;
         this.balls = [];
         this.powerUps = [];
-        this.levelBanner = null;
         this.powerUpToast = null;
         this.applyPace();
         this.generateBackgroundPattern();
         this.applyTheme();
-        this.resetBall();
         this.createLevel();
-        this.showLevelBanner();
+        this.serve('level');
         if (typeof audioManager !== 'undefined') {
             audioManager.playGameSfx('breakout', 'start');
         }
@@ -921,50 +896,42 @@ class BreakoutGame {
         // Don't change state if in menu or gameOver - this prevents crashes
     }
     
-    resetBall() {
-        this.ball.x = this.width / 2;
-        this.ball.y = this.height / 2;
+    /**
+     * Rest the ball on the paddle until the player launches it.
+     * reason is 'level' for a fresh level or 'life' after losing a ball.
+     */
+    serve(reason) {
+        this.serveReason = reason;
+        this.gameState = 'serve';
+        this.hasProcessedBallLoss = false;
+        this.keys.Space = false;
+        this.powerUpToast = null;
+        this.ball.stuck = false;
+        this.ball.vx = 0;
+        this.ball.vy = 0;
+        this.restBall();
+    }
+
+    restBall() {
+        this.ball.x = this.paddle.x + this.paddle.width / 2;
+        this.ball.y = this.paddle.y - this.ball.radius - 2;
+    }
+
+    launch() {
         const speed = this.getBallSpeed();
-        this.ball.vx = speed * 0.55;
-        this.ball.vy = -speed * 0.835;
-        
-        // Random direction
-        if (Math.random() < 0.5) {
-            this.ball.vx = -this.ball.vx;
-        }
-    }
-    
-    startNextTurn() {
-        this.waitingForNextTurn = false;
-        this.hasProcessedBallLoss = false; // Reset flag for new turn
-        
-        // Reset paddle power-up effect with tweening
-        if (this.paddlePowerUpActive) {
-            this.paddlePowerUpActive = false;
-            const oldWidth = this.paddle.width;
-            const centerX = this.paddle.x + oldWidth / 2;
-            
-            const tween = new Tween(this.paddle, 300, Easing.easeInQuad);
-            tween.from({ width: oldWidth });
-            tween.to({ width: this.paddle.baseWidth });
-            tween.onUpdate = () => {
-                this.paddle.x = centerX - this.paddle.width / 2;
-                if (!this.isPreview && this.paddleSprite) this.redrawPaddleSprite();
-            };
-            this.tweenManager.add(tween);
-            tween.start();
-        }
-        
-        // Clear ball trails
-        this.ballTrail.clear();
-        this.ballTrails.forEach(trail => trail.clear());
-        this.ballTrails = [];
-        
-        // Now reset ball and start moving
-        this.resetBall();
+        const side = Math.random() < 0.5 ? -1 : 1;
+        this.ball.vx = speed * 0.42 * side;
+        this.ball.vy = -speed * 0.9;
         this.gameState = 'playing';
+        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'hit');
     }
-    
+
+    movePaddle(frame) {
+        if (this.keys['ArrowLeft']) this.paddle.x -= this.paddle.speed * frame;
+        if (this.keys['ArrowRight']) this.paddle.x += this.paddle.speed * frame;
+        this.paddle.x = Math.max(0, Math.min(this.width - this.paddle.width, this.paddle.x));
+    }
+
     getFrameScale(deltaTime) {
         const ms = Number.isFinite(deltaTime) ? Math.min(Math.max(deltaTime, 0), 50) : 16.67;
         return ms / 16.67;
@@ -980,71 +947,56 @@ class BreakoutGame {
             });
         }
         
-        // Update life loss animations
-        if (this.lifeLossAnimations) {
-            this.lifeLossAnimations = this.lifeLossAnimations.filter(anim => {
-                return anim.update(deltaTime);
-            });
-        }
-        
-        // Update UI animations (like life lost message)
-        if (this.uiAnimations) {
-            this.uiAnimations = this.uiAnimations.filter(anim => {
-                return anim.update(deltaTime);
-            });
-        }
-        
         // Check for game over condition (lives exhausted)
         if (this.gameState === 'playing' && this.lives <= 0) {
             this.gameOver();
         }
         
+        if (this.gameState === 'serve') {
+            this.movePaddle(frame);
+            this.restBall();
+            this.tweenManager.update(performance.now());
+        }
         if (this.gameState !== 'playing') {
             // Still update animations even when paused/waiting
             // But don't update game logic (ball, paddle, collisions)
             return;
         }
+
+        this.tickTimedPower(deltaTime);
         
-        // Update paddle
-        if (this.keys['ArrowLeft'] && this.paddle.x > 0) {
-            this.paddle.x -= this.paddle.speed * frame;
-        }
-        if (this.keys['ArrowRight'] && this.paddle.x < this.width - this.paddle.width) {
-            this.paddle.x += this.paddle.speed * frame;
-        }
-        
+        this.movePaddle(frame);
+        this.followCaughtBalls();
+        this.updateLasers(frame);
+
         // Update ball
-        this.ball.x += this.ball.vx * frame;
-        this.ball.y += this.ball.vy * frame;
+        if (!this.ball.stuck) {
+            this.ball.x += this.ball.vx * frame;
+            this.ball.y += this.ball.vy * frame;
+        }
         
         // Add point to motion trail
         this.ballTrail.addPoint(this.ball.x, this.ball.y, this.ball.color, 4);
         
-        // Ball collision with walls
-        if (this.ball.x - this.ball.radius <= 0 || this.ball.x + this.ball.radius >= this.width) {
-            this.ball.vx = -this.ball.vx;
-            if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
-                this.screenEffects.shake(3, 5);
-            }
-        }
-        
-        if (this.ball.y - this.ball.radius <= 0) {
-            this.ball.vy = -this.ball.vy;
+        // Ball collision with walls — clamp back inside so the ball cannot grind the rail
+        if (!this.ball.stuck && this.bounceOffBounds(this.ball)) {
             if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
                 this.screenEffects.shake(3, 5);
             }
         }
         
         // Ball collision with paddle
-        if (this.ball.y + this.ball.radius >= this.paddle.y &&
+        if (!this.ball.stuck &&
+            this.ball.y + this.ball.radius >= this.paddle.y &&
             this.ball.x >= this.paddle.x &&
             this.ball.x <= this.paddle.x + this.paddle.width &&
             this.ball.vy > 0) {
-            
-            const hitPos = (this.ball.x - (this.paddle.x + this.paddle.width / 2)) / (this.paddle.width / 2);
-            this.applyPaddleBounce(this.ball, hitPos);
-            
-            this.ball.y = this.paddle.y - this.ball.radius;
+
+            if (!this.catchBallOnPaddle(this.ball)) {
+                const hitPos = (this.ball.x - (this.paddle.x + this.paddle.width / 2)) / (this.paddle.width / 2);
+                this.applyPaddleBounce(this.ball, hitPos);
+                this.ball.y = this.paddle.y - this.ball.radius;
+            }
             
             if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'hit');
             
@@ -1072,75 +1024,11 @@ class BreakoutGame {
             // Check if ball is overlapping with brick
             if (ballRight > brickLeft && ballLeft < brickRight && 
                 ballBottom > brickTop && ballTop < brickBottom) {
-                
-                brick.destroyed = true;
-                this.score += 10;
-                if (typeof audioManager !== 'undefined') audioManager.playGameSfx('breakout', 'break');
-
-                // Animate brick breaking if using PixiJS
-                if (brick.sprite && !this.isPreview) {
-                    this.animateBrickBreak(brick);
+                this.hitBrickWithBall(this.ball, brick);
+                if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
+                    this.screenEffects.shake(4, 6);
                 }
-                
-                // Enhanced particle effect with sparks (Canvas 2D only)
-                if (this.isPreview && this.particles) {
-                    this.particles.explode(brick.x + brick.width / 2, brick.y + brick.height / 2, 8, brick.color);
-                    this.particles.sparkBurst(brick.x + brick.width / 2, brick.y + brick.height / 2, 6, brick.color);
-                }
-                
-        // Screen shake effect
-        if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
-            this.screenEffects.shake(4, 6);
-        }
-                
-                // Determine which side was hit for proper bounce
-                const ballCenterX = this.ball.x;
-                const ballCenterY = this.ball.y;
-                const brickCenterX = brick.x + brick.width / 2;
-                const brickCenterY = brick.y + brick.height / 2;
-                
-                const dx = ballCenterX - brickCenterX;
-                const dy = ballCenterY - brickCenterY;
-                
-                // More precise collision response
-                const overlapX = Math.min(ballRight - brickLeft, brickRight - ballLeft);
-                const overlapY = Math.min(ballBottom - brickTop, brickBottom - ballTop);
-                
-                if (overlapX < overlapY) {
-                    // Hit from left or right
-                    this.ball.vx = -this.ball.vx;
-                    // Adjust position to prevent sticking
-                    if (dx > 0) {
-                        this.ball.x = brickRight + this.ball.radius;
-                    } else {
-                        this.ball.x = brickLeft - this.ball.radius;
-                    }
-                } else {
-                    // Hit from top or bottom
-                    this.ball.vy = -this.ball.vy;
-                    // Adjust position to prevent sticking
-                    if (dy > 0) {
-                        this.ball.y = brickBottom + this.ball.radius;
-                    } else {
-                        this.ball.y = brickTop - this.ball.radius;
-                    }
-                }
-                
-                    if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
-                        this.screenEffects.shake(4, 6);
-                    }
-                
-                    // Hide brick sprite if using PixiJS
-                    if (brick.sprite && !this.isPreview) {
-                        brick.sprite.visible = false;
-                    }
-                
-                // Drop power-up if this brick was marked to have one
-                if (brick.hasPowerUp) {
-                    this.dropPowerUp(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.powerUpType);
-                }
-                
-                break; // Only hit one brick per frame
+                if (this.timedPower.fire <= 0) break;
             }
         }
         
@@ -1183,8 +1071,10 @@ class BreakoutGame {
         // Update all balls (for multi-ball power-up)
         for (let i = this.balls.length - 1; i >= 0; i--) {
             const ball = this.balls[i];
-            ball.x += ball.vx * frame;
-            ball.y += ball.vy * frame;
+            if (!ball.stuck) {
+                ball.x += ball.vx * frame;
+                ball.y += ball.vy * frame;
+            }
             
             // Ensure trail exists for each ball
             if (!ball.trail) {
@@ -1193,26 +1083,20 @@ class BreakoutGame {
             }
             ball.trail.addPoint(ball.x, ball.y, ball.color, 3);
             
-            // Wall collisions
-            if (ball.x - ball.radius <= 0 || ball.x + ball.radius >= this.width) {
-                ball.vx = -ball.vx;
-            }
-            if (ball.y - ball.radius <= 0) {
-                ball.vy = -ball.vy;
-            }
+            if (!ball.stuck) this.bounceOffBounds(ball);
             
             // Paddle collision
-            if (ball.y + ball.radius >= this.paddle.y &&
+            if (!ball.stuck &&
+                ball.y + ball.radius >= this.paddle.y &&
                 ball.x >= this.paddle.x &&
                 ball.x <= this.paddle.x + this.paddle.width &&
                 ball.vy > 0) {
-                
-                const hitPos = (ball.x - (this.paddle.x + this.paddle.width / 2)) / (this.paddle.width / 2);
-                
-                // Set new velocities based on hit position
-                this.applyPaddleBounce(ball, hitPos);
-                
-                ball.y = this.paddle.y - ball.radius;
+
+                if (!this.catchBallOnPaddle(ball)) {
+                    const hitPos = (ball.x - (this.paddle.x + this.paddle.width / 2)) / (this.paddle.width / 2);
+                    this.applyPaddleBounce(ball, hitPos);
+                    ball.y = this.paddle.y - ball.radius;
+                }
             }
             
             // Brick collision for additional balls
@@ -1233,65 +1117,8 @@ class BreakoutGame {
                 
                 if (ballRight > brickLeft && ballLeft < brickRight && 
                     ballBottom > brickTop && ballTop < brickBottom) {
-                    
-                    brick.destroyed = true;
-                    this.score += 10;
-                    
-                    // Animate brick breaking if using PixiJS
-                    if (brick.sprite && !this.isPreview) {
-                        this.animateBrickBreak(brick);
-                    }
-                    
-                    // Enhanced particle effect with sparks (Canvas 2D only)
-                    if (this.isPreview && this.particles) {
-                        this.particles.explode(brick.x + brick.width / 2, brick.y + brick.height / 2, 8, brick.color);
-                        this.particles.sparkBurst(brick.x + brick.width / 2, brick.y + brick.height / 2, 6, brick.color);
-                    }
-                    
-                    // Ripple effect
-                    if (this.screenEffects && typeof this.screenEffects.ripple === 'function') {
-                        this.screenEffects.ripple(brick.x + brick.width / 2, brick.y + brick.height / 2, 150);
-                    }
-                    
-                    // Screen shake effect
-                    if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
-                        this.screenEffects.shake(4, 6);
-                    }
-                    
-                    // Collision response
-                    const ballCenterX = ball.x;
-                    const ballCenterY = ball.y;
-                    const brickCenterX = brick.x + brick.width / 2;
-                    const brickCenterY = brick.y + brick.height / 2;
-                    
-                    const dx = ballCenterX - brickCenterX;
-                    const dy = ballCenterY - brickCenterY;
-                    
-                    const overlapX = Math.min(ballRight - brickLeft, brickRight - ballLeft);
-                    const overlapY = Math.min(ballBottom - brickTop, brickBottom - ballTop);
-                    
-                    if (overlapX < overlapY) {
-                        ball.vx = -ball.vx;
-                        if (dx > 0) {
-                            ball.x = brickRight + ball.radius;
-                        } else {
-                            ball.x = brickLeft - ball.radius;
-                        }
-                    } else {
-                        ball.vy = -ball.vy;
-                        if (dy > 0) {
-                            ball.y = brickBottom + ball.radius;
-                        } else {
-                            ball.y = brickTop - ball.radius;
-                        }
-                    }
-                    
-                    // Drop power-up if this brick was marked to have one
-                    if (brick.hasPowerUp) {
-                        this.dropPowerUp(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.powerUpType);
-                    }
-                    
-                    break; // Only hit one brick per frame
+                    this.hitBrickWithBall(ball, brick);
+                    if (this.timedPower.fire <= 0) break;
                 }
             }
             
@@ -1313,12 +1140,12 @@ class BreakoutGame {
         }
         
         // If the main ball falls while extra balls remain, promote one of them and keep playing.
-        if (this.ball.y > this.height && this.gameState === 'playing' && !this.hasProcessedBallLoss && this.balls.length > 0) {
+        if (!this.ball.stuck && this.ball.y > this.height && this.gameState === 'playing' && !this.hasProcessedBallLoss && this.balls.length > 0) {
             this.promoteExtraBall();
         }
 
         // Check if main ball fell off screen (don't process if game is over or already processed)
-        if (this.ball.y > this.height && this.gameState === 'playing' && !this.hasProcessedBallLoss) {
+        if (!this.ball.stuck && this.ball.y > this.height && this.gameState === 'playing' && !this.hasProcessedBallLoss && this.balls.length === 0) {
             this.hasProcessedBallLoss = true; // Prevent multiple detections
             
             // Enhanced ball explosion effect
@@ -1353,38 +1180,17 @@ class BreakoutGame {
             this.balls = [];
             this.ballTrails = [];
             
-            // Lose a life - with enhanced visual feedback
             this.lives--;
-            // Enhanced visual feedback for life loss
-            if (this.screenEffects) {
-                if (typeof this.screenEffects.flash === 'function') {
-                    this.screenEffects.flash(0xff0000, 20, 0.5); // Red flash, longer duration, more intense
-                }
-                if (typeof this.screenEffects.shake === 'function') {
-                    this.screenEffects.shake(10, 20); // Stronger shake
-                }
-            }
-            
-            // Create particle explosion at ball position (PixiJS mode)
-            if (!this.isPreview) {
-                this.createLifeLossEffect(this.ball.x, this.ball.y);
-            }
-            
-            this.levelBanner = null;
-            this.showLifeLostMessage();
-            
-            if (this.lives <= 0) {
-                this.gameOver();
-            } else {
-                // Wait for next turn - don't reset ball yet, wait for space press
-                this.waitingForNextTurn = true;
-                this.gameState = 'waiting'; // Pause game until space is pressed
-                // Reset ball position but don't set velocity yet
-                this.ball.x = this.width / 2;
-                this.ball.y = this.height / 2;
-                this.ball.vx = 0;
-                this.ball.vy = 0;
-            }
+            if (this.fx) this.fx.burst(this.ball.x, this.height - 12, 0xff4a5a, 46);
+            if (this.screenEffects?.flash) this.screenEffects.flash(0xff2030, 14, 0.28);
+            // Powers and falling capsules end with the turn
+            this.clearTimedPower();
+            this.powerUps = [];
+            this.paddlePowerUpActive = false;
+            this.paddle.width = this.paddle.baseWidth;
+
+            if (this.lives <= 0) this.gameOver();
+            else this.serve('life');
         }
         
         // Check if all bricks destroyed (don't level up if game is over)
@@ -1405,208 +1211,26 @@ class BreakoutGame {
         this.ballTrail.update();
         this.ballTrails.forEach(trail => trail.update());
         
-        // Update sprite positions (PixiJS mode)
-        if (!this.isPreview) {
-            this.updateSpritePositions();
-            
-            // Update theme effects (animated backgrounds)
-            if (this.themeManager && this.currentTheme) {
-                this.themeManager.update(this.currentTheme);
-            }
-            
-            // Update NES effects (screen shake, flash, CRT filter)
-            if (this.nesEffects && typeof this.nesEffects.update === 'function') {
-                this.nesEffects.update();
-            }
-        }
     }
     
-    // Redraw paddle sprite when width changes
-    redrawPaddleSprite() {
-        if (this.isPreview || !this.paddleSprite) return;
-        
-        const paddleColor = parseInt(this.paddle.color.replace('#', ''), 16);
-        this.paddleSprite.clear();
-        
-        // Main paddle
-        this.paddleSprite.beginFill(paddleColor);
-        this.paddleSprite.drawRoundedRect(0, 0, this.paddle.width, this.paddle.height, 3);
-        this.paddleSprite.endFill();
-        
-        // Add glow effect
-        this.paddleSprite.lineStyle(2, this.lightenColor(paddleColor, 0.4), 0.8);
-        this.paddleSprite.drawRoundedRect(0, 0, this.paddle.width, this.paddle.height, 3);
-    }
-    
-    // Update PixiJS sprite positions
     updateSpritePositions() {
-        if (this.isPreview) return;
-        
-        // Update paddle sprite - redraw if width changed
-        if (this.paddleSprite) {
-            // Store old width to detect changes
-            if (!this.paddleSprite._lastWidth) {
-                this.paddleSprite._lastWidth = this.paddle.width;
-            }
-            
-            if (Math.abs(this.paddleSprite._lastWidth - this.paddle.width) > 0.1) {
-                this.redrawPaddleSprite();
-                this.paddleSprite._lastWidth = this.paddle.width;
-            }
-            
-            this.paddleSprite.x = this.paddle.x;
-            this.paddleSprite.y = this.paddle.y;
+        const pulse = (Math.sin(performance.now() * 0.006) + 1) / 2;
+        for (const brick of this.bricks) {
+            if (!brick.sprite) continue;
+            brick.sprite.visible = !brick.destroyed;
+            if (brick.sprite.powerUpIndicator) brick.sprite.powerUpIndicator.alpha = 0.45 + pulse * 0.55;
         }
-        
-        // Update ball sprite
-        if (this.ballSprite) {
-            this.ballSprite.x = this.ball.x - this.ball.radius;
-            this.ballSprite.y = this.ball.y - this.ball.radius;
-        }
-        
-        // Update brick visibility and power-up indicators
-        for (let i = 0; i < this.bricks.length; i++) {
-            const brick = this.bricks[i];
-            if (brick.sprite) {
-                brick.sprite.visible = !brick.destroyed;
-                
-                // Animate power-up indicator (pulsing glow)
-                if (brick.sprite.powerUpIndicator && !brick.destroyed) {
-                    const indicator = brick.sprite.powerUpIndicator;
-                    if (indicator.userData) {
-                        indicator.userData.pulsePhase += indicator.userData.pulseSpeed;
-                        const pulseAmount = (Math.sin(indicator.userData.pulsePhase) + 1) / 2; // 0 to 1
-                        indicator.alpha = 0.4 + pulseAmount * 0.4; // Pulse between 0.4 and 0.8
-                        indicator.scale.x = 1 + pulseAmount * 0.1; // Slight scale pulse
-                        indicator.scale.y = 1 + pulseAmount * 0.1;
-                    }
-                }
-            }
-        }
-        
-        // Update power-up sprites
         this.updatePowerUpSprites();
-        
-        // Update multi-ball sprites
-        this.updateMultiBallSprites();
-    }
-    
-    // Update or create multi-ball sprites
-    updateMultiBallSprites() {
-        if (this.isPreview || !this.graphics || !this.spriteManager) return;
-        
-        // Remove old ball sprites that no longer exist
-        if (this.ballSprites) {
-            this.ballSprites = this.ballSprites.filter(sprite => {
-                const stillExists = this.balls.some(ball => ball.sprite === sprite);
-                if (!stillExists) {
-                    this.graphics.remove(sprite);
-                }
-                return stillExists;
-            });
-        } else {
-            this.ballSprites = [];
-        }
-        
-        // Create sprites for new multi-balls
-        for (let ball of this.balls) {
-            if (!ball.sprite) {
-                const ballColor = parseInt(ball.color.replace('#', ''), 16);
-                const ballSprite = new PIXI.Graphics();
-                
-                // Outer glow
-                ballSprite.beginFill(ballColor, 0.5);
-                ballSprite.drawCircle(ball.radius, ball.radius, ball.radius + 2);
-                ballSprite.endFill();
-                
-                // Main ball
-                ballSprite.beginFill(ballColor);
-                ballSprite.drawCircle(ball.radius, ball.radius, ball.radius);
-                ballSprite.endFill();
-                
-                // Highlight
-                ballSprite.beginFill(this.lightenColor(ballColor, 0.5), 0.6);
-                ballSprite.drawCircle(ball.radius - 2, ball.radius - 2, ball.radius * 0.4);
-                ballSprite.endFill();
-                
-                ballSprite.x = ball.x - ball.radius;
-                ballSprite.y = ball.y - ball.radius;
-                
-                this.graphics.addToLayer(ballSprite, 'foreground');
-                this.ballSprites.push(ballSprite);
-                ball.sprite = ballSprite;
-            }
-            
-            // Update ball sprite position
-            if (ball.sprite) {
-                ball.sprite.x = ball.x - ball.radius;
-                ball.sprite.y = ball.y - ball.radius;
-            }
-        }
-    }
-    
-    drawPowerUpIcon(graphics, type, cx, cy) {
-        graphics.beginFill(0x101018, 1);
-        if (type === 'MULTI_BALL') {
-            graphics.drawCircle(cx - 5, cy + 2, 3.2);
-            graphics.drawCircle(cx + 5, cy + 2, 3.2);
-            graphics.drawCircle(cx, cy - 3.5, 3.2);
-        } else if (type === 'LARGE_PADDLE') {
-            graphics.drawRoundedRect(cx - 9, cy - 2.5, 18, 5, 2);
-        } else {
-            graphics.drawCircle(cx - 3.2, cy - 2, 3.4);
-            graphics.drawCircle(cx + 3.2, cy - 2, 3.4);
-            graphics.moveTo(cx - 6.4, cy - 1);
-            graphics.lineTo(cx, cy + 6.2);
-            graphics.lineTo(cx + 6.4, cy - 1);
-            graphics.closePath();
-        }
-        graphics.endFill();
     }
 
     createPowerUpSprite(powerUp) {
-        const color = parseInt(powerUp.color.replace('#', ''), 16);
-        const w = powerUp.width;
-        const h = powerUp.height;
-        const container = new PIXI.Container();
-
-        const glow = new PIXI.Graphics();
-        glow.beginFill(color, 0.32);
-        glow.drawRoundedRect(-5, -5, w + 10, h + 10, 12);
-        glow.endFill();
-        container.addChild(glow);
-
-        const body = new PIXI.Graphics();
-        body.beginFill(color, 1);
-        body.drawRoundedRect(0, 0, w, h, 9);
-        body.endFill();
-        body.beginFill(0xffffff, 0.28);
-        body.drawRoundedRect(3, 2, w - 6, 7, 4);
-        body.endFill();
-        body.lineStyle(2, 0xffffff, 0.9);
-        body.drawRoundedRect(1, 1, w - 2, h - 2, 8);
-        container.addChild(body);
-
-        const icon = new PIXI.Graphics();
-        this.drawPowerUpIcon(icon, powerUp.type, 14, h / 2);
-        container.addChild(icon);
-
-        const label = new PIXI.Text(powerUp.label, new PIXI.TextStyle({
-            fontFamily: 'Courier New',
-            fontSize: 12,
-            fill: 0x101018,
-            fontWeight: 'bold'
-        }));
-        label.anchor.set(0, 0.5);
-        label.x = 28;
-        label.y = h / 2 + 1;
-        container.addChild(label);
-
-        container.userData = {
-            floatOffset: Math.random() * Math.PI * 2,
-            floatSpeed: 0.08
-        };
-        return container;
+        const s = new PIXI.Sprite(ShardsFx.capsule(powerUp.type, powerUp.color));
+        s.scale.set(0.5);
+        const box = new PIXI.Container();
+        s.position.set(-45 + powerUp.width / 2, -30 + powerUp.height / 2);
+        box.addChild(s);
+        box.userData = { floatOffset: Math.random() * 6, floatSpeed: 0.08 };
+        return box;
     }
 
     updatePowerUpSprites() {
@@ -1645,224 +1269,6 @@ class BreakoutGame {
         }
     }
     
-    // Create visual effect when life is lost
-    createLifeLossEffect(x, y) {
-        if (!this.graphics) return;
-        
-        const particleCount = 15;
-        const particles = [];
-        
-        for (let i = 0; i < particleCount; i++) {
-            const angle = (Math.PI * 2 * i) / particleCount;
-            const speed = 3 + Math.random() * 4;
-            const size = 4 + Math.random() * 6;
-            
-            const particle = new PIXI.Graphics();
-            particle.beginFill(0xff0000);
-            particle.drawCircle(0, 0, size);
-            particle.endFill();
-            particle.x = x;
-            particle.y = y;
-            particle.alpha = 1;
-            
-            particle.userData = {
-                vx: Math.cos(angle) * speed,
-                vy: Math.sin(angle) * speed,
-                life: 1.0,
-                decay: 0.015 + Math.random() * 0.015
-            };
-            
-            this.graphics.addToLayer(particle, 'foreground');
-            particles.push(particle);
-        }
-        
-        // Animate particles
-        const animation = {
-            particles: particles,
-            duration: 800,
-            elapsed: 0,
-            update: (deltaTime) => {
-                this.elapsed += deltaTime;
-                
-                particles.forEach(particle => {
-                    if (particle.userData) {
-                        particle.x += particle.userData.vx;
-                        particle.y += particle.userData.vy;
-                        particle.userData.vy += 0.15; // Gravity
-                        particle.alpha -= particle.userData.decay;
-                        
-                        if (particle.alpha <= 0) {
-                            particle.visible = false;
-                        }
-                    }
-                });
-                
-                // Remove dead particles
-                return particles.filter(p => p.alpha > 0).length > 0;
-            },
-            cleanup: () => {
-                particles.forEach(p => {
-                    if (p.parent) {
-                        p.parent.removeChild(p);
-                    }
-                });
-            }
-        };
-        
-        // Store animation for update loop
-        if (!this.lifeLossAnimations) {
-            this.lifeLossAnimations = [];
-        }
-        this.lifeLossAnimations.push(animation);
-        
-        // Cleanup after duration
-        setTimeout(() => {
-            animation.cleanup();
-            const index = this.lifeLossAnimations.indexOf(animation);
-            if (index > -1) {
-                this.lifeLossAnimations.splice(index, 1);
-            }
-        }, animation.duration);
-    }
-    
-    // Create glow effect for power-up activation (PixiJS)
-    createPowerUpGlowEffect(x, y, color) {
-        if (!this.graphics) return;
-        
-        const particleCount = 20;
-        const particles = [];
-        
-        for (let i = 0; i < particleCount; i++) {
-            const angle = (Math.PI * 2 * i) / particleCount + (Math.random() * 0.5);
-            const speed = 2 + Math.random() * 3;
-            const size = 3 + Math.random() * 5;
-            
-            const particle = new PIXI.Graphics();
-            particle.beginFill(color, 0.8);
-            particle.drawCircle(0, 0, size);
-            particle.endFill();
-            particle.x = x;
-            particle.y = y;
-            particle.alpha = 1;
-            
-            particle.userData = {
-                vx: Math.cos(angle) * speed,
-                vy: Math.sin(angle) * speed,
-                decay: 0.02 + Math.random() * 0.02
-            };
-            
-            this.graphics.addToLayer(particle, 'foreground');
-            particles.push(particle);
-        }
-        
-        // Animate particles
-        const animation = {
-            particles: particles,
-            duration: 600,
-            elapsed: 0,
-            update: (deltaTime) => {
-                this.elapsed += deltaTime;
-                
-                particles.forEach(particle => {
-                    if (particle.userData) {
-                        particle.x += particle.userData.vx;
-                        particle.y += particle.userData.vy;
-                        particle.userData.vx *= 0.98; // Friction
-                        particle.userData.vy *= 0.98;
-                        particle.alpha -= particle.userData.decay;
-                        
-                        if (particle.alpha <= 0) {
-                            particle.visible = false;
-                        }
-                    }
-                });
-                
-                // Continue if any particles are visible
-                return particles.filter(p => p.alpha > 0).length > 0;
-            },
-            cleanup: () => {
-                particles.forEach(p => {
-                    if (p.parent) {
-                        p.parent.removeChild(p);
-                    }
-                });
-            }
-        };
-        
-        // Store animation for update loop
-        if (!this.lifeLossAnimations) {
-            this.lifeLossAnimations = [];
-        }
-        this.lifeLossAnimations.push(animation);
-        
-        // Cleanup after duration
-        setTimeout(() => {
-            animation.cleanup();
-            const index = this.lifeLossAnimations.indexOf(animation);
-            if (index > -1) {
-                this.lifeLossAnimations.splice(index, 1);
-            }
-        }, animation.duration);
-    }
-    
-    // Show "LIFE LOST" message
-    showLifeLostMessage() {
-        if (this.isPreview || !this.graphics) return;
-        
-        const uiLayer = this.graphics.getLayer('ui');
-        if (!uiLayer) return;
-        
-        const messageStyle = new PIXI.TextStyle({
-            fontFamily: 'Courier New',
-            fontSize: 36,
-            fill: 0xff0000,
-            fontWeight: 'bold',
-            stroke: 0xffffff,
-            strokeThickness: 4,
-            dropShadow: true,
-            dropShadowColor: 0x000000,
-            dropShadowBlur: 10,
-            dropShadowAngle: Math.PI / 4,
-            dropShadowDistance: 5
-        });
-        
-        const message = new PIXI.Text('LIFE LOST!', messageStyle);
-        message.x = this.width / 2;
-        message.y = this.height / 2;
-        message.anchor.set(0.5);
-        message.alpha = 0;
-        uiLayer.addChild(message);
-        
-        // Fade in and out animation
-        let elapsed = 0;
-        const duration = 1500;
-        const fadeIn = 200;
-        const fadeOut = 300;
-        
-        const animateMessage = (deltaTime) => {
-            elapsed += deltaTime;
-            
-            if (elapsed < fadeIn) {
-                message.alpha = elapsed / fadeIn;
-            } else if (elapsed < duration - fadeOut) {
-                message.alpha = 1;
-            } else if (elapsed < duration) {
-                message.alpha = 1 - (elapsed - (duration - fadeOut)) / fadeOut;
-            } else {
-                message.alpha = 0;
-                uiLayer.removeChild(message);
-                return false; // Animation complete
-            }
-            return true; // Continue animation
-        };
-        
-        // Store animation for update loop
-        if (!this.uiAnimations) {
-            this.uiAnimations = [];
-        }
-        this.uiAnimations.push({ update: animateMessage, message: message });
-    }
-    
     levelUp() {
         this.level++;
         this.score += 100 * this.level; // Bonus points for completing level
@@ -1894,26 +1300,18 @@ class BreakoutGame {
         
         this.powerUps = [];
         this.balls = [];
+        this.clearTimedPower();
+        this.paddlePowerUpActive = false;
+        this.paddle.width = this.paddle.baseWidth;
         this.createLevel();
-        this.resetBall();
-        this.showLevelBanner();
+        this.serve('level');
         
         // Update brick sprites for new level
         if (!this.isPreview) {
             this.updateBrickSprites();
-            this.drawBackgroundPixi();
         }
     }
 
-    showLevelBanner() {
-        const themeName = this.currentTheme && this.currentTheme.name ? this.currentTheme.name : 'Shards';
-        this.levelBanner = {
-            title: `LEVEL ${this.level}`,
-            subtitle: themeName.toUpperCase(),
-            until: performance.now() + 1900
-        };
-    }
-    
     createLevel() {
         this.bricks = [];
         const brickWidth = 80;
@@ -1935,7 +1333,7 @@ class BreakoutGame {
         // A few marked bricks drop capsules. Extra lives stay rare.
         this.livesGrantedThisLevel = 0;
         const totalBricks = rows * cols;
-        const powerUpBrickCount = Math.min(4, Math.max(2, Math.floor(totalBricks * 0.08)));
+        const powerUpBrickCount = Math.min(6, Math.max(3, Math.floor(totalBricks * 0.1)));
         const powerUpBrickIndices = new Set();
         
         while (powerUpBrickIndices.size < powerUpBrickCount) {
@@ -1947,7 +1345,8 @@ class BreakoutGame {
         let assignedLife = false;
         let powerUpOrder = 0;
         for (const index of powerUpBrickIndices) {
-            let type = powerUpOrder % 2 === 0 ? 'MULTI_BALL' : 'LARGE_PADDLE';
+            const pool = ['MULTI_BALL', 'LARGE_PADDLE', 'SLOW_BALL', 'FIREBALL', 'LASER', 'CATCH', 'SHIELD'];
+            let type = pool[powerUpOrder % pool.length];
             if (!assignedLife && this.level >= 2 && this.lives < 5 && powerUpOrder === powerUpBrickCount - 1 && Math.random() < 0.28) {
                 type = 'EXTRA_LIFE';
                 assignedLife = true;
@@ -1997,7 +1396,6 @@ class BreakoutGame {
     gameOver() {
         this.gameState = 'gameOver';
         if (typeof audioManager !== 'undefined') audioManager.playSfx('gameOver');
-        this.waitingForNextTurn = false; // Clear waiting state to prevent confusion
         this.hasProcessedBallLoss = false; // Reset flag
         
         // Stop all balls
@@ -2041,12 +1439,16 @@ class BreakoutGame {
         this.ball.y = next.y;
         this.ball.vx = next.vx;
         this.ball.vy = next.vy;
+        this.ball.stuck = !!next.stuck;
+        this.ball.stuckOffset = next.stuckOffset || 0;
+        this.ball.color = next.color || this.ball.color;
     }
 
     showPowerUpToast(type) {
         const data = this.powerUpTypes[type];
         if (!data) return;
         this.powerUpToast = {
+            type,
             title: data.name.toUpperCase(),
             subtitle: data.hint,
             color: parseInt(data.color.replace('#', ''), 16),
@@ -2060,7 +1462,7 @@ class BreakoutGame {
                 if (this.isPreview && this.particles) {
                     this.particles.glowExplosion(this.ball.x, this.ball.y, 25, '#ff4dff');
                 } else if (!this.isPreview) {
-                    this.createPowerUpGlowEffect(this.ball.x, this.ball.y, 0xff4dff);
+                    this.fx.burst(this.ball.x, this.ball.y, 0xff4dff, 24);
                 }
 
                 const speed = this.getBallSpeed();
@@ -2073,10 +1475,33 @@ class BreakoutGame {
                         vx: Math.cos(angle) * speed,
                         vy: Math.sin(angle) * speed,
                         radius: this.ball.radius,
-                        color: '#ff4dff'
+                        color: this.ball.color
                     };
                     this.balls.push(newBall);
                 }
+                break;
+
+            case 'SLOW_BALL':
+                this.timedPower.slow = 8000;
+                this._slowWasOn = true;
+                this.applyPace();
+                break;
+
+            case 'FIREBALL':
+                this.timedPower.fire = 7000;
+                break;
+
+            case 'LASER':
+                this.timedPower.laser = 8000;
+                this.laserCooldown = 0;
+                break;
+
+            case 'CATCH':
+                this.timedPower.catch = 10000;
+                break;
+
+            case 'SHIELD':
+                this.shieldActive = true;
                 break;
                 
             case 'LARGE_PADDLE':
@@ -2093,9 +1518,6 @@ class BreakoutGame {
                     if (this.paddle.x < 0) this.paddle.x = 0;
                     if (this.paddle.x + this.paddle.width > this.width) {
                         this.paddle.x = this.width - this.paddle.width;
-                    }
-                    if (!this.isPreview && this.paddleSprite) {
-                        this.redrawPaddleSprite();
                     }
                 };
                 this.tweenManager.add(tween);
@@ -2279,12 +1701,18 @@ class BreakoutGame {
             return;
         }
         
-        // For main game, PixiJS handles rendering automatically via ticker
-        // Just update sprite positions (already done in update)
-        this.drawBackgroundPixi();
-        this.drawUIPixi();
+        const dt = this.frameMs || 16.67;
+        if (!this.fx) return;
+        this.updateSpritePositions();
+        if (this.gameState !== 'paused') {
+            this.fx.update(dt, this.gameState === 'playing' || this.gameState === 'serve');
+            this.themeManager.update(this.currentTheme, this.ball.x, dt);
+            this.nesEffects.update();
+        }
+        this.updateStatsPanel();
+        this.drawOverlay();
     }
-    
+
     // Canvas 2D drawing for preview
     drawCanvas2D() {
         // Clear canvas with base background
@@ -2342,14 +1770,28 @@ class BreakoutGame {
         this.ctx.fill();
         this.ctx.shadowBlur = 0;
         
+        if (this.shieldActive) {
+            this.ctx.strokeStyle = '#7dffef';
+            this.ctx.lineWidth = 3;
+            this.ctx.beginPath();
+            this.ctx.moveTo(8, this.height - 8);
+            this.ctx.lineTo(this.width - 8, this.height - 8);
+            this.ctx.stroke();
+        }
+        this.ctx.fillStyle = '#ff4466';
+        this.lasers.forEach((shot) => {
+            this.ctx.fillRect(shot.x - shot.w / 2, shot.y, shot.w, shot.h);
+        });
+
         // Draw additional balls (multi-ball power-up) with trails
         for (let i = 0; i < this.balls.length; i++) {
             const ball = this.balls[i];
+            ball.color = this.ball.color;
             if (ball.trail) {
                 ball.trail.draw(this.ctx);
             }
             
-            this.ctx.fillStyle = ball.color;
+            this.ctx.fillStyle = this.ball.color;
             this.ctx.beginPath();
             this.ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
             this.ctx.fill();
@@ -2393,272 +1835,43 @@ class BreakoutGame {
         }
     }
     
-    // Draw background using PixiJS
-    drawBackgroundPixi() {
-        if (this.isPreview || !this.graphics) return;
-        
-        // Theme system handles backgrounds - ensure theme background is created
-        // Themes are applied via themeManager.applyTheme() which creates the background
-        // This function ensures backgrounds are refreshed when needed
-        if (this.themeManager && this.currentTheme) {
-            // Background is already created by applyTheme(), but we can ensure it's displayed
-            // The ThemeManager's createBackground() adds it to the background layer
-            // So we just need to make sure applyTheme was called
-            return;
+    drawOverlay() {
+        const o = this.overlay;
+        const s = this.gameState;
+        const icon = (type, color) => {
+            const cache = this.iconUrls || (this.iconUrls = {});
+            const key = type + color;
+            if (!cache[key]) cache[key] = ShardsFx.icon(type, 96, color).toDataURL();
+            return `<img src="${cache[key]}" alt="">`;
+        };
+        const hearts = (n) => Array.from({ length: Math.max(3, n) }, (_, i) => `<i class="${i < n ? '' : 'gone'}">${icon('EXTRA_LIFE', '#ff4a6a')}</i>`).join('');
+        let html = '';
+        if (s === 'menu') {
+            const row = Object.entries(this.powerUpTypes).map(([type, d]) => `<div style="--c:${d.color}">${icon(type, d.color)}<b>${d.label}</b></div>`).join('');
+            html = `<h1>NEON<br>SHARDS</h1><div class="ns-powers">${row}</div><div class="go-start">PRESS SPACE</div>`;
+        } else if (s === 'serve') {
+            const level = this.serveReason === 'level';
+            html = `${level ? `<small>LEVEL ${this.level}</small><h2>${this.currentTheme.name.toUpperCase()}</h2>` : `<h2 class="lost">BALL LOST</h2><div class="ns-hearts">${hearts(this.lives)}</div>`}
+                <div class="go-start">SPACE TO LAUNCH</div>`;
+        } else if (s === 'paused') {
+            html = '<h2>PAUSED</h2>';
+        } else if (s === 'gameOver') {
+            html = `<h2 class="lost">GAME OVER</h2><h3>${Utils.formatScore(this.score)}</h3><div class="go-start">PLAY AGAIN</div>`;
         }
-        
-        const pattern = this.backgroundPattern;
-        const graphics = new PIXI.Graphics();
-        const color = parseInt(pattern.color.replace('#', ''), 16);
-        graphics.beginFill(color);
-        
-        switch (pattern.type) {
-            case 'dots':
-                for (let x = pattern.offset; x < this.width + pattern.spacing; x += pattern.spacing) {
-                    for (let y = pattern.offset; y < this.height + pattern.spacing; y += pattern.spacing) {
-                        graphics.drawCircle(x, y, pattern.size);
-                    }
-                }
-                break;
-            case 'grid':
-                graphics.lineStyle(1, color);
-                for (let x = pattern.offset; x < this.width; x += pattern.spacing) {
-                    graphics.moveTo(x, 0);
-                    graphics.lineTo(x, this.height);
-                }
-                for (let y = pattern.offset; y < this.height; y += pattern.spacing) {
-                    graphics.moveTo(0, y);
-                    graphics.lineTo(this.width, y);
-                }
-                break;
-        }
-        
-        graphics.endFill();
-        bgLayer.addChild(graphics);
-    }
-    
-    // Draw UI using PixiJS
-    drawUIPixi() {
-        if (this.isPreview || !this.graphics) return;
-        
-        // Update stats panel instead of drawing on canvas
-        this.updateStatsPanel();
-        
-        const uiLayer = this.graphics.getLayer('ui');
-        if (!uiLayer) return;
-        
-        // Remove existing game state messages only
-        const children = uiLayer.children.slice();
-        children.forEach(child => {
-            if (child.userData && (child.userData.isGameStateMessage || child.userData.isHudBanner)) {
-                uiLayer.removeChild(child);
-            }
-        });
-        this.drawHudBanners(uiLayer);
-        
-        // Draw game state messages (centered in play area)
-        if (this.gameState === 'menu') {
-            const titleStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 48,
-                fill: 0x00ffff,
-                fontWeight: 'bold',
-                stroke: 0x000088,
-                strokeThickness: 6,
-                dropShadow: true,
-                dropShadowColor: 0x0088ff,
-                dropShadowBlur: 10,
-                dropShadowAngle: Math.PI / 4,
-                dropShadowDistance: 5
-            });
-            const title = new PIXI.Text('NEON SHARDS', titleStyle);
-            title.x = this.width / 2;
-            title.y = this.height / 2 - 50;
-            title.anchor.set(0.5);
-            title.userData = { isGameStateMessage: true };
-            uiLayer.addChild(title);
-            
-            const startStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 20,
-                fill: 0xffffff
-            });
-            const startText = new PIXI.Text('Press SPACE to Start', startStyle);
-            startText.x = this.width / 2;
-            startText.y = this.height / 2 + 10;
-            startText.anchor.set(0.5);
-            startText.userData = { isGameStateMessage: true };
-            uiLayer.addChild(startText);
+        o.set('screen', html, html ? `ns-screen ${s}` : '');
 
-            const legendStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 14,
-                fill: 0xdddddd,
-                align: 'center'
-            });
-            const legend = new PIXI.Text('Catch labeled capsules\nMULTI extra balls   WIDE paddle   LIFE rare +1', legendStyle);
-            legend.x = this.width / 2;
-            legend.y = this.height / 2 + 52;
-            legend.anchor.set(0.5);
-            legend.userData = { isGameStateMessage: true };
-            uiLayer.addChild(legend);
-        } else if (this.gameState === 'paused') {
-            const pauseStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 36,
-                fill: 0xffff00,
-                fontWeight: 'bold',
-                stroke: 0x000000,
-                strokeThickness: 4
-            });
-            const pauseText = new PIXI.Text('PAUSED', pauseStyle);
-            pauseText.x = this.width / 2;
-            pauseText.y = this.height / 2;
-            pauseText.anchor.set(0.5);
-            pauseText.userData = { isGameStateMessage: true };
-            uiLayer.addChild(pauseText);
-        } else if (this.gameState === 'waiting' || this.waitingForNextTurn) {
-            // Show message to press space for next life
-            const waitingStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 32,
-                fill: 0xffff00,
-                fontWeight: 'bold',
-                stroke: 0x000000,
-                strokeThickness: 4
-            });
-            const waitingText = new PIXI.Text('BALL LOST!', waitingStyle);
-            waitingText.x = this.width / 2;
-            waitingText.y = this.height / 2 - 40;
-            waitingText.anchor.set(0.5);
-            waitingText.userData = { isGameStateMessage: true };
-            uiLayer.addChild(waitingText);
-            
-            const pressSpaceStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 20,
-                fill: 0xffffff,
-                fontWeight: 'bold'
-            });
-            const pressSpaceText = new PIXI.Text('Press SPACE to continue', pressSpaceStyle);
-            pressSpaceText.x = this.width / 2;
-            pressSpaceText.y = this.height / 2 + 10;
-            pressSpaceText.anchor.set(0.5);
-            pressSpaceText.userData = { isGameStateMessage: true };
-            uiLayer.addChild(pressSpaceText);
-        } else if (this.gameState === 'gameOver') {
-            // Semi-transparent overlay
-            const overlay = new PIXI.Graphics();
-            overlay.beginFill(0x000000, 0.8);
-            overlay.drawRect(0, 0, this.width, this.height);
-            overlay.endFill();
-            overlay.userData = { isGameStateMessage: true };
-            uiLayer.addChild(overlay);
-            
-            const gameOverStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 48,
-                fill: 0xff0000,
-                fontWeight: 'bold',
-                stroke: 0x000000,
-                strokeThickness: 6,
-                dropShadow: true,
-                dropShadowColor: 0x000000,
-                dropShadowBlur: 10,
-                dropShadowAngle: Math.PI / 4,
-                dropShadowDistance: 5
-            });
-            const gameOverText = new PIXI.Text('GAME OVER', gameOverStyle);
-            gameOverText.x = this.width / 2;
-            gameOverText.y = this.height / 2 - 80;
-            gameOverText.anchor.set(0.5);
-            gameOverText.userData = { isGameStateMessage: true };
-            uiLayer.addChild(gameOverText);
-            
-            const scoreStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 24,
-                fill: 0xffffff,
-                fontWeight: 'bold',
-                stroke: 0x000000,
-                strokeThickness: 3
-            });
-            const scoreText = new PIXI.Text(`Final Score: ${Utils.formatScore(this.score)}`, scoreStyle);
-            scoreText.x = this.width / 2;
-            scoreText.y = this.height / 2 - 20;
-            scoreText.anchor.set(0.5);
-            scoreText.userData = { isGameStateMessage: true };
-            uiLayer.addChild(scoreText);
-            
-            const restartStyle = new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 20,
-                fill: 0xffffff,
-                fontWeight: 'bold'
-            });
-            const restartText = new PIXI.Text('Press SPACE to restart', restartStyle);
-            restartText.x = this.width / 2;
-            restartText.y = this.height / 2 + 40;
-            restartText.anchor.set(0.5);
-            restartText.userData = { isGameStateMessage: true };
-            uiLayer.addChild(restartText);
-        }
+        const playing = s === 'playing';
+        const timed = playing ? [['FIREBALL', this.timedPower.fire, 7000], ['SLOW_BALL', this.timedPower.slow, 8000], ['LASER', this.timedPower.laser, 8000], ['CATCH', this.timedPower.catch, 10000]]
+            .filter(([, ms]) => ms > 0)
+            .map(([type, ms, max]) => {
+                const c = this.powerUpTypes[type].color;
+                return `<div style="--c:${c};--k:${Math.round((ms / max) * 50) * 2}%">${icon(type, c)}</div>`;
+            }).join('') : '';
+        o.set('timers', timed, 'ns-timers');
+        const toast = this.powerUpToast && playing && performance.now() < this.powerUpToast.until ? this.powerUpToast : null;
+        o.set('toast', toast ? `<span style="color:#${toast.color.toString(16).padStart(6, '0')}">${toast.title}</span>` : '', 'ns-toast');
     }
 
-    drawHudBanners(uiLayer) {
-        const now = performance.now();
-        if (this.levelBanner && now < this.levelBanner.until && this.gameState === 'playing') {
-            const fade = Math.min(1, (this.levelBanner.until - now) / 280);
-            const title = new PIXI.Text(this.levelBanner.title, new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 28,
-                fill: 0xffffff,
-                fontWeight: 'bold',
-                stroke: 0x000000,
-                strokeThickness: 4
-            }));
-            title.anchor.set(0.5);
-            title.x = this.width / 2;
-            title.y = this.height / 2 - 18;
-            title.alpha = fade;
-            title.userData = { isHudBanner: true };
-            uiLayer.addChild(title);
-
-            const subtitle = new PIXI.Text(this.levelBanner.subtitle, new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 16,
-                fill: 0xffee88,
-                fontWeight: 'bold',
-                stroke: 0x000000,
-                strokeThickness: 3
-            }));
-            subtitle.anchor.set(0.5);
-            subtitle.x = this.width / 2;
-            subtitle.y = this.height / 2 + 14;
-            subtitle.alpha = fade;
-            subtitle.userData = { isHudBanner: true };
-            uiLayer.addChild(subtitle);
-        }
-
-        if (this.powerUpToast && now < this.powerUpToast.until) {
-            const fade = Math.min(1, (this.powerUpToast.until - now) / 250);
-            const toast = new PIXI.Text(`${this.powerUpToast.title}  ·  ${this.powerUpToast.subtitle}`, new PIXI.TextStyle({
-                fontFamily: 'Courier New',
-                fontSize: 16,
-                fill: this.powerUpToast.color,
-                fontWeight: 'bold',
-                stroke: 0x000000,
-                strokeThickness: 4
-            }));
-            toast.anchor.set(0.5);
-            toast.x = this.width / 2;
-            toast.y = this.height - 58;
-            toast.alpha = fade;
-            toast.userData = { isHudBanner: true };
-            uiLayer.addChild(toast);
-        }
-    }
-    
     updateStatsPanel() {
         const statsPanel = document.getElementById('game-stats-panel');
         if (!statsPanel) return;
@@ -2711,7 +1924,7 @@ class BreakoutGame {
             this.ctx.font = '16px Courier New';
             this.ctx.fillText('Press P to resume', this.width / 2, this.height / 2 + 40);
             this.ctx.textAlign = 'left';
-        } else if (this.gameState === 'waiting') {
+        } else if (this.gameState === 'serve') {
             this.ctx.fillStyle = '#ffff00';
             this.ctx.font = '30px Courier New';
             this.ctx.textAlign = 'center';
@@ -2733,6 +1946,7 @@ class BreakoutGame {
     }
     
     gameLoop(deltaTime) {
+        this.frameMs = Math.min(50, deltaTime || 16.67);
         this.update(deltaTime);
         this.draw();
         
@@ -2752,6 +1966,7 @@ class BreakoutGame {
             if (this.graphics && this.graphics.getTicker()) {
                 this.graphics.getTicker().remove(this.gameLoop);
             }
+            this.overlay?.destroy();
             if (this.graphics) {
                 this.graphics.destroy();
             }

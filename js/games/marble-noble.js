@@ -1332,12 +1332,36 @@ class MarbleNobleGame {
     drawPreview() {
         if (!this.ctx) return;
         const ctx = this.ctx;
-        ctx.fillStyle = '#140e0a';
+        ctx.fillStyle = '#1a100c';
         ctx.fillRect(0, 0, this.width, this.height);
+        const cx = this.width / 2;
+        const cy = this.height / 2 + 6;
+        ctx.fillStyle = '#6a4024';
+        ctx.fillRect(cx - 16, cy - 46, 32, 92);
+        ctx.fillRect(cx - 46, cy - 16, 92, 32);
+        ctx.fillStyle = '#c49258';
+        ctx.fillRect(cx - 13, cy - 43, 26, 86);
+        ctx.fillRect(cx - 43, cy - 13, 86, 26);
+        for (let r = -3; r <= 3; r++) {
+            for (let c = -3; c <= 3; c++) {
+                if (Math.abs(r) > 1 && Math.abs(c) > 1) continue;
+                const x = cx + c * 10;
+                const y = cy + r * 10;
+                ctx.fillStyle = '#24140c';
+                ctx.beginPath();
+                ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                if (c === 0 && r === 0) continue;
+                ctx.fillStyle = ['#2eaa5c', '#246ec4', '#d64040', '#d6a430'][(c + r + 8) % 4];
+                ctx.beginPath();
+                ctx.arc(x, y - 0.6, 2.7, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
         ctx.fillStyle = '#e8c878';
-        ctx.font = 'bold 16px Courier New';
+        ctx.font = 'bold 12px Georgia';
         ctx.textAlign = 'center';
-        ctx.fillText('MARBLE NOBLE', this.width / 2, this.height / 2);
+        ctx.fillText('MARBLE NOBLE', this.width / 2, 16);
     }
 
     cleanup() {

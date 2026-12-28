@@ -1,464 +1,237 @@
-// Theme system for Breakout game
-// Provides different visual themes based on level
-
+/**
+ * Neon Shards worlds. Each has a palette, a painted scene (see backdrops.js)
+ * and light ambient motion that keeps clear of the bricks.
+ */
 class ThemeManager {
     constructor(graphicsCore) {
         this.graphics = graphicsCore;
-        this.themes = this.defineThemes();
-        this.currentTheme = null;
-        this.backgroundContainer = null;
-    }
-    
-    defineThemes() {
-        return {
+        this.themes = {
             space: {
                 name: 'Space',
-                backgroundColor: 0x0a0a1a,
-                stars: [],
-                colors: {
-                    paddle: 0x00ccff,
-                    ball: 0xffffff,
-                    bricks: [0x4a9eff, 0x7f7fff, 0xff4aff, 0xff7f7f, 0xffaa00, 0xffff00],
-                    particles: 0x00ccff
-                },
-                effects: {
-                    stars: true,
-                    nebula: true,
-                    glow: true
-                }
+                backgroundColor: 0x070912,
+                ambient: 'stars',
+                colors: { paddle: 0x3fc8ff, ball: 0xe8fbff, bricks: [0x4a9eff, 0x7f7fff, 0xff4aff, 0xff7f7f, 0xffaa00, 0xffff00], particles: 0x00ccff }
             },
             underwater: {
                 name: 'Underwater',
-                backgroundColor: 0x001122,
-                bubbles: [],
-                colors: {
-                    paddle: 0x00ffff,
-                    ball: 0xffff00,
-                    bricks: [0x0088ff, 0x00aaff, 0x00ddff, 0x88ffaa, 0xaaff88, 0xccffaa],
-                    particles: 0x88ddff
-                },
-                effects: {
-                    bubbles: true,
-                    caustics: true,
-                    seaweed: true
-                }
+                backgroundColor: 0x041018,
+                ambient: 'reef',
+                colors: { paddle: 0x37e8d8, ball: 0xfff3a8, bricks: [0xff7a8a, 0xffa860, 0xffe066, 0x7dffb0, 0x55e0ff, 0x8fa8ff], particles: 0x88ddff }
             },
             jungle: {
                 name: 'Jungle',
                 backgroundColor: 0x0a2a0a,
-                leaves: [],
-                colors: {
-                    paddle: 0x44ff44,
-                    ball: 0xffaa00,
-                    bricks: [0x44aa22, 0x66cc33, 0x88dd44, 0xaaff55, 0xff8844, 0xffaa44],
-                    particles: 0x88ff44
-                },
-                effects: {
-                    leaves: true,
-                    vines: true,
-                    fireflies: true
-                }
+                ambient: 'fireflies',
+                colors: { paddle: 0xffc83a, ball: 0xfff0b0, bricks: [0xff5a5a, 0xff9340, 0xffd23f, 0xb6f04a, 0x4fe08a, 0x4ac8e8], particles: 0x88ff44 }
             },
             volcano: {
                 name: 'Volcano',
                 backgroundColor: 0x1a0a00,
-                embers: [],
-                colors: {
-                    paddle: 0xff4400,
-                    ball: 0xffdd00,
-                    bricks: [0xff0000, 0xff4400, 0xff6600, 0xff8800, 0xffaa00, 0xffdd00],
-                    particles: 0xff6600
-                },
-                effects: {
-                    embers: true,
-                    lava: true,
-                    smoke: true
-                }
+                ambient: 'embers',
+                colors: { paddle: 0xff7a35, ball: 0xfff0a0, bricks: [0xfff0a0, 0xffd040, 0xffa030, 0xff7030, 0xff4a4a, 0xd84a9a], particles: 0xff6600 }
             },
             neon: {
                 name: 'Neon City',
                 backgroundColor: 0x000011,
-                colors: {
-                    paddle: 0xff00ff,
-                    ball: 0x00ffff,
-                    bricks: [0xff00ff, 0x00ffff, 0xffff00, 0xff00ff, 0x00ffff, 0xffff00],
-                    particles: 0xffffff
-                },
-                effects: {
-                    grid: true,
-                    glow: true,
-                    scanlines: true
-                }
+                ambient: 'traffic',
+                colors: { paddle: 0xff3dd0, ball: 0x9ffcff, bricks: [0xff3dd0, 0x3df0ff, 0xffe84a, 0x9a6aff, 0x4affa0, 0xff7a4a], particles: 0xffffff }
             },
             desert: {
                 name: 'Desert',
                 backgroundColor: 0x2a1a0a,
-                colors: {
-                    paddle: 0xffaa44,
-                    ball: 0xffdd88,
-                    bricks: [0xcc8844, 0xdd9944, 0xeeaa44, 0xffbb44, 0xffcc44, 0xffdd44],
-                    particles: 0xffcc44
-                },
-                effects: {
-                    sand: true,
-                    mirage: true
-                }
+                ambient: 'sand',
+                colors: { paddle: 0x49d8c8, ball: 0xfff6d8, bricks: [0x49d8c8, 0x6fb8ff, 0xfff0c0, 0xffc04a, 0xff8a4a, 0xe85a6a], particles: 0xffcc44 }
             }
         };
+        this.currentTheme = null;
+        this.container = null;
+        this.focus = 400;
+        this.time = 0;
     }
-    
+
     getThemeForLevel(level) {
-        const themeKeys = Object.keys(this.themes);
-        const themeIndex = (Math.max(1, level) - 1) % themeKeys.length;
-        return this.themes[themeKeys[themeIndex]];
+        const keys = Object.keys(this.themes);
+        return this.themes[keys[(Math.max(1, level) - 1) % keys.length]];
     }
-    
+
     applyTheme(level) {
         const theme = this.getThemeForLevel(level);
-        this.currentTheme = theme;
-        
-        // Update background
-        this.createBackground(theme);
-        
+        if (theme !== this.currentTheme || !this.container) {
+            this.currentTheme = theme;
+            this.createBackground(Object.keys(this.themes).find((k) => this.themes[k] === theme), theme);
+        }
         return theme;
     }
-    
-    createBackground(theme) {
-        const bgLayer = this.graphics.getLayer('background');
-        if (!bgLayer) return;
-        
-        // Recreate the container every time. Clearing the layer detaches the old one.
-        bgLayer.removeChildren();
-        this.backgroundContainer = new PIXI.Container();
-        bgLayer.addChild(this.backgroundContainer);
-        
-        // Set background color
-        const bgGraphics = new PIXI.Graphics();
-        bgGraphics.beginFill(theme.backgroundColor);
-        bgGraphics.drawRect(0, 0, this.graphics.app.screen.width, this.graphics.app.screen.height);
-        bgGraphics.endFill();
-        this.backgroundContainer.addChild(bgGraphics);
-        
-        // Add theme-specific background effects
-        if (theme.effects.stars) {
-            this.createStars(theme);
-        }
-        if (theme.effects.bubbles) {
-            this.createBubbles(theme);
-        }
-        if (theme.effects.nebula) {
-            this.createNebula(theme);
-        }
-        if (theme.effects.grid) {
-            this.createGrid(theme);
-        }
-        if (theme.effects.sand) {
-            this.createSandEffect(theme);
-        }
-        if (theme.effects.caustics) {
-            this.createCaustics(theme);
-        }
-        if (theme.effects.seaweed) {
-            this.createSeaweed(theme);
-        }
-        if (theme.effects.leaves || theme.effects.vines) {
-            this.createJungle(theme);
-        }
-        if (theme.effects.lava || theme.effects.embers) {
-            this.createVolcano(theme);
-        }
-        if (theme.effects.mirage) {
-            this.createDunes(theme);
-        }
-    }
-    
-    createStars(theme) {
-        const starContainer = new PIXI.Container();
-        const width = this.graphics.app.screen.width;
-        const height = this.graphics.app.screen.height;
-        
-        // Create twinkling stars
-        for (let i = 0; i < 100; i++) {
-            const star = new PIXI.Graphics();
-            const size = Math.random() * 2 + 0.5;
-            const x = Math.random() * width;
-            const y = Math.random() * height;
-            const brightness = Math.random() * 0.5 + 0.5;
-            
-            star.beginFill(0xffffff, brightness);
-            star.drawCircle(x, y, size);
-            star.endFill();
-            
-            // Add twinkle animation
-            star.alpha = brightness;
-            star.userData = {
-                baseAlpha: brightness,
-                twinkleSpeed: Math.random() * 0.02 + 0.01,
-                twinklePhase: Math.random() * Math.PI * 2
-            };
-            
-            starContainer.addChild(star);
-        }
-        
-        this.backgroundContainer.addChild(starContainer);
-        theme.stars = starContainer;
-    }
-    
-    createBubbles(theme) {
-        const bubbleContainer = new PIXI.Container();
-        const width = this.graphics.app.screen.width;
-        
-        // Create floating bubbles
-        for (let i = 0; i < 30; i++) {
-            const bubble = new PIXI.Graphics();
-            const size = Math.random() * 20 + 10;
-            const x = Math.random() * width;
-            const y = this.graphics.app.screen.height + size;
-            
-            bubble.lineStyle(2, 0x88ddff, 0.6);
-            bubble.beginFill(0x88ddff, 0.2);
-            bubble.drawCircle(0, 0, size);
-            bubble.endFill();
-            bubble.x = x;
-            bubble.y = y;
-            
-            bubble.userData = {
-                speed: Math.random() * 0.5 + 0.2,
-                floatSpeed: Math.random() * 0.5 + 0.5
-            };
-            
-            bubbleContainer.addChild(bubble);
-        }
-        
-        this.backgroundContainer.addChild(bubbleContainer);
-        theme.bubbles = bubbleContainer;
-    }
-    
-    createNebula(theme) {
-        const nebula = new PIXI.Graphics();
-        const width = this.graphics.app.screen.width;
-        const height = this.graphics.app.screen.height;
-        
-        // Create colorful nebula clouds
-        for (let i = 0; i < 5; i++) {
-            const x = Math.random() * width;
-            const y = Math.random() * height;
-            const radius = Math.random() * 150 + 100;
-            const color = [0x4a0099, 0x7f00ff, 0xff00ff][Math.floor(Math.random() * 3)];
-            
-            const gradient = nebula.beginFill(color, 0.3);
-            nebula.drawCircle(x, y, radius);
-            nebula.endFill();
-        }
-        
-        this.backgroundContainer.addChild(nebula);
-    }
-    
-    createGrid(theme) {
-        const grid = new PIXI.Graphics();
-        const width = this.graphics.app.screen.width;
-        const height = this.graphics.app.screen.height;
-        const spacing = 50;
-        
-        grid.lineStyle(1, 0x00ffff, 0.38);
-        
-        // Vertical lines
-        for (let x = 0; x < width; x += spacing) {
-            grid.moveTo(x, 0);
-            grid.lineTo(x, height);
-        }
-        
-        // Horizontal lines
-        for (let y = 0; y < height; y += spacing) {
-            grid.moveTo(0, y);
-            grid.lineTo(width, y);
-        }
-        
-        this.backgroundContainer.addChild(grid);
 
-        const skyline = new PIXI.Graphics();
-        skyline.beginFill(0x120022, 0.85);
-        const buildings = [40, 90, 70, 130, 55, 110, 80, 150, 60, 100];
-        let x = 0;
-        buildings.forEach((h, i) => {
-            const w = 70 + (i % 3) * 12;
-            skyline.drawRect(x, height - h, w, h);
-            x += w + 8;
+    createBackground(key, theme) {
+        const bg = this.graphics.getLayer('background');
+        if (!bg) return;
+        // Free only the paintings; the glow texture is shared with the ball effects
+        if (this.container) {
+            this.container.destroy({ children: true });
+            this.painted.forEach((tex) => tex.destroy(true));
+        }
+        this.painted = [];
+        this.container = new PIXI.Container();
+        bg.addChild(this.container);
+        const M = Backdrops.margin;
+        this.layers = Backdrops.paint(key).map(({ canvas, depth }) => {
+            const s = new PIXI.Sprite(PIXI.Texture.from(canvas));
+            this.painted.push(s.texture);
+            s.texture.source.scaleMode = 'linear';
+            s.width = 800 + M * 2;
+            s.height = 600 + M * 2;
+            s.position.set(-M, -M);
+            this.container.addChild(s);
+            return { s, depth };
         });
-        skyline.endFill();
-        skyline.lineStyle(1, 0xff00ff, 0.35);
-        skyline.moveTo(0, height - 40);
-        skyline.lineTo(width, height - 40);
-        this.backgroundContainer.addChild(skyline);
+        // Quiet the area behind the bricks so they always read clearly
+        const veil = document.createElement('canvas');
+        veil.width = 4;
+        veil.height = 256;
+        const ctx = veil.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0, 'rgba(4,5,16,0.52)');
+        g.addColorStop(0.42, 'rgba(4,5,16,0.42)');
+        g.addColorStop(0.72, 'rgba(4,5,16,0.12)');
+        g.addColorStop(1, 'rgba(4,5,16,0.3)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 4, 256);
+        const v = new PIXI.Sprite(PIXI.Texture.from(veil));
+        this.painted.push(v.texture);
+        v.width = 800;
+        v.height = 600;
+        this.container.addChild(v);
+        this.movers = [];
+        this[theme.ambient]();
     }
-    
-    createCaustics(theme) {
-        const caustics = new PIXI.Graphics();
-        const width = this.graphics.app.screen.width;
-        const height = this.graphics.app.screen.height;
-        for (let i = 0; i < 8; i++) {
-            caustics.lineStyle(2, 0x66eeff, 0.12);
-            const y = 80 + i * 60;
-            caustics.moveTo(0, y);
-            for (let x = 0; x <= width; x += 24) {
-                caustics.lineTo(x, y + Math.sin(x * 0.04 + i) * 10);
+
+    dot(size, color, alpha, additive = true) {
+        const s = new PIXI.Sprite(ShardsFx.glow());
+        s.anchor.set(0.5);
+        s.width = size;
+        s.height = size;
+        s.tint = color;
+        s.alpha = alpha;
+        if (additive) s.blendMode = 'add';
+        this.container.addChild(s);
+        return s;
+    }
+
+    drift(s, step) {
+        this.movers.push({ s, step, p: Math.random() * 6.28 });
+        s.position.set(Math.random() * 800, Math.random() * 600);
+    }
+
+    stars() {
+        for (let i = 0; i < 26; i++) {
+            this.drift(this.dot(5 + Math.random() * 7, 0xcfe4ff, 0.8), (m) => { m.s.alpha = 0.35 + 0.45 * Math.sin(this.time * 0.002 + m.p * 5); });
+        }
+        const comet = this.dot(90, 0xbfe6ff, 0);
+        comet.height = 3;
+        comet.rotation = 0.5;
+        this.movers.push({
+            s: comet, p: 0,
+            step: (m) => {
+                const t = (this.time % 9000) / 900;
+                m.s.alpha = t < 1 ? Math.sin(t * Math.PI) * 0.9 : 0;
+                m.s.position.set(120 + t * 430, 250 + t * 235);
             }
-        }
-        this.backgroundContainer.addChild(caustics);
-        theme.caustics = caustics;
+        });
     }
 
-    createSeaweed(theme) {
-        const weeds = new PIXI.Graphics();
-        const height = this.graphics.app.screen.height;
-        for (let i = 0; i < 7; i++) {
-            const x = 40 + i * 110;
-            weeds.lineStyle(4, 0x1f8a55, 0.55);
-            weeds.moveTo(x, height);
-            weeds.quadraticCurveTo(x + 18, height - 70, x - 8, height - 140);
-        }
-        this.backgroundContainer.addChild(weeds);
-    }
-
-    createJungle(theme) {
-        const jungle = new PIXI.Graphics();
-        const width = this.graphics.app.screen.width;
-        const height = this.graphics.app.screen.height;
-        jungle.beginFill(0x123d18, 0.55);
-        jungle.drawRect(0, height - 90, width, 90);
-        jungle.endFill();
-        for (let i = 0; i < 14; i++) {
-            const x = (i * 61) % width;
-            jungle.beginFill(i % 2 ? 0x2f8a32 : 0x1f6a28, 0.7);
-            jungle.drawEllipse(x, 40 + (i % 4) * 18, 28, 12);
-            jungle.endFill();
-        }
-        this.backgroundContainer.addChild(jungle);
-
-        const flies = new PIXI.Container();
-        for (let i = 0; i < 16; i++) {
-            const fly = new PIXI.Graphics();
-            fly.beginFill(0xd6ff6a, 0.85);
-            fly.drawCircle(0, 0, 2);
-            fly.endFill();
-            fly.x = Math.random() * width;
-            fly.y = Math.random() * height;
-            fly.userData = { phase: Math.random() * Math.PI * 2, speed: 0.03 + Math.random() * 0.03 };
-            flies.addChild(fly);
-        }
-        this.backgroundContainer.addChild(flies);
-        theme.fireflies = flies;
-    }
-
-    createVolcano(theme) {
-        const width = this.graphics.app.screen.width;
-        const height = this.graphics.app.screen.height;
-        const lava = new PIXI.Graphics();
-        lava.beginFill(0x5a1208, 0.9);
-        lava.drawRect(0, height - 70, width, 70);
-        lava.endFill();
-        lava.beginFill(0xff5a12, 0.55);
-        lava.drawRect(0, height - 28, width, 28);
-        lava.endFill();
-        this.backgroundContainer.addChild(lava);
-
-        const embers = new PIXI.Container();
-        for (let i = 0; i < 28; i++) {
-            const ember = new PIXI.Graphics();
-            ember.beginFill(i % 2 ? 0xffaa33 : 0xff5522, 0.9);
-            ember.drawCircle(0, 0, 1.5 + Math.random() * 1.5);
-            ember.endFill();
-            ember.x = Math.random() * width;
-            ember.y = Math.random() * height;
-            ember.userData = { speed: 0.4 + Math.random() * 0.8, drift: (Math.random() - 0.5) * 0.4 };
-            embers.addChild(ember);
-        }
-        this.backgroundContainer.addChild(embers);
-        theme.embers = embers;
-    }
-
-    createDunes(theme) {
-        const dunes = new PIXI.Graphics();
-        const width = this.graphics.app.screen.width;
-        const height = this.graphics.app.screen.height;
-        dunes.beginFill(0xffcc77, 0.18);
-        dunes.moveTo(0, height);
-        dunes.quadraticCurveTo(width * 0.25, height - 90, width * 0.5, height - 40);
-        dunes.quadraticCurveTo(width * 0.75, height + 10, width, height - 70);
-        dunes.lineTo(width, height);
-        dunes.closePath();
-        dunes.endFill();
-        this.backgroundContainer.addChild(dunes);
-    }
-
-    createSandEffect(theme) {
-        // Create sand texture
-        const sand = new PIXI.Graphics();
-        const width = this.graphics.app.screen.width;
-        const height = this.graphics.app.screen.height;
-        
-        for (let i = 0; i < 200; i++) {
-            const x = Math.random() * width;
-            const y = Math.random() * height;
-            const size = Math.random() * 1.5 + 0.5;
-            
-            sand.beginFill(0xffdd88, 0.3);
-            sand.drawCircle(x, y, size);
-            sand.endFill();
-        }
-        
-        this.backgroundContainer.addChild(sand);
-    }
-    
-    update(theme) {
-        if (!theme) return;
-        
-        // Update star twinkling
-        if (theme.stars && theme.stars.children) {
-            theme.stars.children.forEach(star => {
-                if (star.userData) {
-                    star.userData.twinklePhase += star.userData.twinkleSpeed;
-                    star.alpha = star.userData.baseAlpha + Math.sin(star.userData.twinklePhase) * 0.3;
+    reef() {
+        for (let i = 0; i < 24; i++) {
+            const r = 4 + Math.random() * 9;
+            const b = new PIXI.Graphics();
+            b.circle(0, 0, r).fill({ color: 0xbff6ff, alpha: 0.12 }).stroke({ width: 1.2, color: 0xd8ffff, alpha: 0.55 });
+            b.circle(-r * 0.35, -r * 0.35, r * 0.22).fill({ color: 0xffffff, alpha: 0.7 });
+            this.container.addChild(b);
+            const v = 0.4 + Math.random() * 0.6;
+            this.drift(b, (m, dt) => {
+                m.s.y -= v * dt;
+                m.s.x += Math.sin(this.time * 0.0015 + m.p) * 0.3 * dt;
+                if (m.s.y < 300) m.s.alpha = Math.max(0, (m.s.y - 180) / 120);
+                if (m.s.y < 180) {
+                    m.s.position.set(Math.random() * 800, 620);
+                    m.s.alpha = 1;
                 }
             });
         }
-        
-        // Update bubbles
-        if (theme.bubbles && theme.bubbles.children) {
-            theme.bubbles.children.forEach(bubble => {
-                if (bubble.userData) {
-                    bubble.y -= bubble.userData.speed;
-                    bubble.x += Math.sin(bubble.y * bubble.userData.floatSpeed) * 0.5;
-                    
-                    // Reset bubble if it goes off screen
-                    if (bubble.y < -bubble.height) {
-                        bubble.y = this.graphics.app.screen.height + bubble.height;
-                        bubble.x = Math.random() * this.graphics.app.screen.width;
-                    }
-                }
-            });
-        }
+        [[0xffb04a, 14, 0.7, 330], [0x7de0ff, 12, -0.5, 420]].forEach(([color, count, v, y]) => {
+            for (let i = 0; i < count; i++) {
+                const f = new PIXI.Graphics();
+                f.ellipse(0, 0, 8, 3.8).fill({ color, alpha: 0.75 });
+                f.poly([-6, 0, -13, -4.5, -13, 4.5]).fill({ color, alpha: 0.7 });
+                f.circle(4.6, -0.9, 0.9).fill(0x06202c);
+                f.scale.x = Math.sign(v);
+                this.container.addChild(f);
+                const ox = (i % 5) * 27 + Math.random() * 14;
+                const oy = Math.floor(i / 5) * 17 + Math.random() * 12;
+                this.drift(f, (m) => {
+                    const span = 1000;
+                    const x = (((this.time * v * 0.06 + ox) % span) + span) % span;
+                    m.s.position.set(x - 100, y + oy + Math.sin(this.time * 0.002 + i) * 5);
+                });
+            }
+        });
+    }
 
-        if (theme.fireflies && theme.fireflies.children) {
-            theme.fireflies.children.forEach((fly) => {
-                if (!fly.userData) return;
-                fly.userData.phase += fly.userData.speed;
-                fly.alpha = 0.35 + (Math.sin(fly.userData.phase) + 1) * 0.3;
-                fly.x += Math.sin(fly.userData.phase) * 0.3;
+    fireflies() {
+        for (let i = 0; i < 26; i++) {
+            this.drift(this.dot(13, 0xe6ff7a, 0.8), (m, dt) => {
+                m.s.x += Math.sin(this.time * 0.0007 + m.p * 3) * 0.5 * dt;
+                m.s.y += Math.cos(this.time * 0.0009 + m.p * 2) * 0.34 * dt;
+                m.s.alpha = Math.max(0, Math.sin(this.time * 0.0018 + m.p * 4)) * 0.9;
+                if (m.s.y < 280) m.s.y = 580;
             });
         }
+    }
 
-        if (theme.embers && theme.embers.children) {
-            theme.embers.children.forEach((ember) => {
-                if (!ember.userData) return;
-                ember.y -= ember.userData.speed;
-                ember.x += ember.userData.drift;
-                if (ember.y < -4) {
-                    ember.y = this.graphics.app.screen.height + 4;
-                    ember.x = Math.random() * this.graphics.app.screen.width;
-                }
+    embers() {
+        for (let i = 0; i < 44; i++) {
+            const v = 0.5 + Math.random();
+            this.drift(this.dot(4 + Math.random() * 7, i % 2 ? 0xffb347 : 0xff5a22, 0.9), (m, dt) => {
+                m.s.y -= v * dt;
+                m.s.x += Math.sin(this.time * 0.001 + m.p) * 0.5 * dt;
+                m.s.alpha = Math.min(0.9, Math.max(0, (m.s.y - 150) / 240));
+                if (m.s.y < 150) m.s.position.set(Math.random() * 800, 615);
             });
         }
+    }
+
+    traffic() {
+        for (let i = 0; i < 12; i++) {
+            const right = i % 2 === 0;
+            const s = this.dot(34, right ? 0xff5a7a : 0xbff6ff, 0.9);
+            s.height = 5;
+            const v = (0.06 + Math.random() * 0.07) * (right ? 1 : -1);
+            const y = 350 + (i % 4) * 27;
+            const o = Math.random() * 1000;
+            this.movers.push({ s, p: 0, step: () => { s.position.set(((((this.time * v + o) % 920) + 920) % 920) - 60, y); } });
+        }
+    }
+
+    sand() {
+        for (let i = 0; i < 60; i++) {
+            const s = this.dot(16 + Math.random() * 26, 0xffdfa0, 0.4);
+            s.height = 2.5;
+            const v = 1.2 + Math.random() * 2;
+            this.drift(s, (m, dt) => {
+                m.s.x += v * dt;
+                m.s.y += Math.sin(this.time * 0.001 + m.p) * 0.2 * dt;
+                if (m.s.x > 830) m.s.position.set(-30, 430 + Math.random() * 170);
+                if (m.s.y < 420) m.s.y = 430 + Math.random() * 170;
+            });
+        }
+    }
+
+    update(_theme, focusX = 400, deltaMs = 16.67) {
+        if (!this.container) return;
+        this.time += deltaMs;
+        const dt = Math.min(3, deltaMs / 16.67);
+        this.focus += (focusX - this.focus) * 0.03 * dt;
+        this.layers.forEach(({ s, depth }) => { s.x = -Backdrops.margin - (this.focus - 400) * depth; });
+        this.movers.forEach((m) => m.step(m, dt));
     }
 }
-

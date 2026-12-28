@@ -1,0 +1,401 @@
+/* Lobby: a wall of cover art. Each row is justified, so every cover in it shares one height. */
+
+:root {
+    --ui-font: 'Archivo', system-ui, sans-serif;
+    --bg: #0b0b0d;
+    --surface: #17171b;
+    --line: #2c2c33;
+    --text: #f4f4f5;
+    --text-dim: #a0a0ab;
+}
+
+body.in-lobby,
+body.in-game {
+    background: var(--bg);
+}
+
+.arcade-lobby {
+    --gap: 16px;
+    /* 0.4965 = cover height of both rows per unit of width (1/3.333 + 1/5.09) */
+    --wall: max(720px, calc((100dvh - 232px) / 0.4965 + 4 * var(--gap)));
+    display: flex;
+    flex-direction: column;
+    width: min(100% - 48px, var(--wall));
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding-bottom: 20px;
+    font-family: var(--ui-font);
+    line-height: 1.3;
+}
+
+.lobby-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 76px;
+}
+
+.lobby-title {
+    font-size: 26px;
+    font-weight: 800;
+    font-stretch: 125%;
+    letter-spacing: -0.02em;
+    color: var(--text);
+}
+
+.game-wall {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.game-row {
+    display: flex;
+    gap: var(--gap);
+}
+
+.game-tile {
+    flex: var(--ar) 1 0;
+    min-width: 0;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.tile-play {
+    display: block;
+    width: 100%;
+    aspect-ratio: var(--ar);
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--surface);
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tile-play img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+}
+
+.tile-play:focus-visible {
+    outline: 3px solid var(--text);
+    outline-offset: 4px;
+}
+
+@media (hover: hover) {
+    .game-wall:has(.game-tile:hover) .game-tile:not(:hover) {
+        opacity: 0.72;
+    }
+
+    .game-tile:hover .tile-play {
+        transform: translateY(-4px);
+        box-shadow: 0 18px 50px -8px var(--glow);
+    }
+}
+
+.tile-name {
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.scores-btn {
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    font: 500 13px/1.3 var(--ui-font);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-dim);
+    cursor: pointer;
+}
+
+.scores-btn:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.scores-btn:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
+
+/* The 3D arcade room. It fills the window; the tiles stay in place for keyboard and screen readers. */
+.room-pending .game-wall,
+.room-pending .lobby-title { visibility: hidden; }
+
+.arcade-room {
+    position: relative;
+    overflow: hidden;
+    background: #05030d;
+    animation: room-lights-on 0.9s ease-out;
+}
+
+.arcade-room canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+@keyframes room-lights-on {
+    from { opacity: 0; }
+}
+
+.room-tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    gap: 5px;
+    visibility: hidden;
+}
+
+.room-tag.active { visibility: visible; }
+
+.room-tag button {
+    padding: 10px 12px 9px;
+    border: 2px solid var(--trim);
+    border-radius: 4px;
+    background: #08060f;
+    color: #fff;
+    font: 400 10px/1 'Press Start 2P', monospace;
+    cursor: pointer;
+}
+
+.room-tag .room-play {
+    background: var(--trim);
+    color: #08060f;
+}
+
+.room-tag button:hover { border-color: #fff; }
+
+/* The neon sign is the title, so the heading stays for screen readers only */
+.room-on .lobby-header {
+    position: absolute;
+    z-index: 1;
+    top: 14px;
+    right: 14px;
+    height: auto;
+}
+
+.room-on .lobby-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (min-width: 701px) {
+    .arcade-lobby.room-on {
+        position: relative;
+        width: 100%;
+        height: 100dvh;
+        min-height: 0;
+        padding: 0;
+        overflow: hidden;
+    }
+
+    .room-on .arcade-room { position: absolute; inset: 0; }
+
+    .room-on .game-wall {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/* Score dialogs */
+.scores-modal,
+.name-entry-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.78);
+    font-family: var(--ui-font);
+}
+
+.name-entry-modal { z-index: 3000; }
+
+.scores-modal.active,
+.name-entry-modal.active {
+    display: flex;
+}
+
+.scores-content,
+.name-entry-content {
+    width: min(440px, 100% - 32px);
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+.name-entry-content { text-align: center; }
+
+.scores-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.scores-header h2,
+.name-entry-header h2 {
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.close-btn {
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-dim);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.close-btn:hover {
+    background: var(--line);
+    color: var(--text);
+}
+
+.scores-list {
+    max-height: 60dvh;
+    overflow-y: auto;
+}
+
+.score-item {
+    display: flex;
+    gap: 14px;
+    padding: 11px 0;
+    border-top: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+}
+
+.score-rank { min-width: 30px; color: var(--text-dim); }
+.score-player { flex: 1; }
+.score-value { font-weight: 700; }
+
+.no-scores {
+    padding: 20px 0;
+    color: var(--text-dim);
+}
+
+.score-display {
+    margin: 8px 0 20px;
+    font-size: 48px;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.name-entry-body p { color: var(--text-dim); }
+
+.initials-input {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin: 14px 0 22px;
+}
+
+.initial-input {
+    width: 60px;
+    height: 68px;
+    border: 1px solid #5a5a66;
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font: 800 30px var(--ui-font);
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.initial-input:focus {
+    outline: 2px solid var(--text);
+    outline-offset: 1px;
+}
+
+.initial-input::placeholder { color: #50505a; }
+
+.name-entry-buttons {
+    display: flex;
+    gap: 10px;
+}
+
+.save-btn,
+.skip-btn {
+    flex: 1;
+    padding: 12px;
+    border: 1px solid var(--text);
+    border-radius: 6px;
+    background: var(--text);
+    color: var(--bg);
+    font: 700 14px var(--ui-font);
+    cursor: pointer;
+}
+
+.skip-btn {
+    border-color: #5a5a66;
+    background: none;
+    color: var(--text);
+}
+
+/* Phones: two columns, with the widest covers taking a full row */
+@media (max-width: 700px) {
+    .arcade-lobby {
+        width: calc(100% - 28px);
+    }
+
+    /* The room opens the page, with the covers below it for easy tapping */
+    .room-on .arcade-room {
+        height: 36dvh;
+        margin: 0 -14px 16px;
+    }
+
+    .arcade-lobby:not(.room-on) .lobby-header { height: 64px; }
+    .lobby-title { font-size: 21px; }
+
+    .game-wall {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px 12px;
+    }
+
+    .game-row { display: contents; }
+    .game-tile[data-game="marble-noble"] { --ar: 0.6667 !important; }
+    .game-tile[data-game="circuit-breaker"] { --ar: 1 !important; }
+    .game-tile[data-game="space-invaders"],
+    .game-tile[data-game="tidehold"] { grid-column: 1 / -1; }
+    .game-tile[data-game="tidehold"] { --ar: 1.25 !important; }
+    .scores-btn { padding: 6px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arcade-room { animation: none; }
+
+    .game-tile,
+    .tile-play {
+        transition: none;
+    }
+}

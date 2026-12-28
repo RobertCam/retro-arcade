@@ -1,8 +1,10 @@
-// Arcade-floor lobby: walk cabinets like standing at upright machines.
+// Lobby controls: arrows move between cabinets, Enter or Space plays the focused one.
+// The 3D room (lobby-room.js) follows whichever tile is focused; without it the cover wall shows.
 
 const lobbyFloor = {
     index: 0,
-    cabinets: []
+    tiles: [],
+    room: null
 };
 
 function lobbyModalOpen() {
@@ -10,120 +12,81 @@ function lobbyModalOpen() {
         || document.getElementById('name-entry-modal')?.classList.contains('active');
 }
 
-function getLobbyCabinets() {
-    return [...document.querySelectorAll('.arcade-cabinet')];
+function focusLobbyTile(index) {
+    const count = lobbyFloor.tiles.length;
+    lobbyFloor.index = (index + count) % count;
+    lobbyFloor.tiles[lobbyFloor.index].querySelector('.tile-play').focus();
 }
 
-function cabinetTitle(cabinet) {
-    return cabinet?.querySelector('.marquee-text')?.textContent?.trim() || 'ARCADE';
-}
+// Nearest cover in the row above or below, measured from the current cover's center.
+function lobbyTileInDirection(direction) {
+    // The room is one continuous line of cabinets, so up and down step along it too.
+    if (lobbyFloor.room && !lobbyFloor.room.compact) return lobbyFloor.index + direction;
 
-function updateLobbyDock(direction) {
-    const cabinet = lobbyFloor.cabinets[lobbyFloor.index];
-    const now = document.getElementById('lobby-now');
-    if (now) now.textContent = cabinetTitle(cabinet);
+    const center = (tile) => {
+        const r = tile.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top };
+    };
+    const from = center(lobbyFloor.tiles[lobbyFloor.index]);
+    let best = lobbyFloor.index;
+    let bestDistance = Infinity;
 
-    const stick = document.querySelector('.dock-stick');
-    if (stick && direction) {
-        stick.classList.remove('nudge-left', 'nudge-right');
-        void stick.offsetWidth;
-        stick.classList.add(direction < 0 ? 'nudge-left' : 'nudge-right');
-    }
-}
-
-function selectLobbyCabinet(nextIndex, options = {}) {
-    const cabinets = lobbyFloor.cabinets;
-    if (!cabinets.length) return;
-
-    const count = cabinets.length;
-    lobbyFloor.index = ((nextIndex % count) + count) % count;
-
-    cabinets.forEach((cabinet, i) => {
-        const selected = i === lobbyFloor.index;
-        cabinet.classList.toggle('is-selected', selected);
-        cabinet.setAttribute('aria-current', selected ? 'true' : 'false');
+    lobbyFloor.tiles.forEach((tile, i) => {
+        const to = center(tile);
+        const dy = (to.y - from.y) * direction;
+        if (dy < 10) return;
+        const distance = dy * 10 + Math.abs(to.x - from.x);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = i;
+        }
     });
-
-    updateLobbyDock(options.direction || 0);
-
-    const selected = cabinets[lobbyFloor.index];
-    if (options.scroll && selected) {
-        selected.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-    }
-    if (options.focus && selected) {
-        selected.focus({ preventScroll: true });
-    }
-}
-
-function playSelectedCabinet() {
-    const cabinet = lobbyFloor.cabinets[lobbyFloor.index];
-    if (!cabinet) return;
-    cabinet.click();
+    return best;
 }
 
 function setupArcadeFloor() {
-    lobbyFloor.cabinets = getLobbyCabinets();
-    if (!lobbyFloor.cabinets.length) return;
+    lobbyFloor.tiles = [...document.querySelectorAll('.game-tile')];
+    if (!lobbyFloor.tiles.length) return;
 
-    selectLobbyCabinet(0);
-
-    lobbyFloor.cabinets.forEach((cabinet, i) => {
-        cabinet.addEventListener('pointerenter', () => {
-            if (isInGameView() || lobbyModalOpen()) return;
-            selectLobbyCabinet(i);
+    lobbyFloor.tiles.forEach((tile, i) => {
+        tile.addEventListener('focusin', () => {
+            lobbyFloor.index = i;
+            lobbyFloor.room?.select(i);
         });
-        cabinet.addEventListener('focus', () => {
-            if (isInGameView() || lobbyModalOpen()) return;
-            selectLobbyCabinet(i);
-        });
+        tile.addEventListener('click', () => { lobbyFloor.index = i; });
     });
 
-    document.getElementById('lobby-prev')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        audioManager.unlock().then(() => {
-            ensureLobbyAmbient();
-            audioManager.playSfx('click');
-        });
-        selectLobbyCabinet(lobbyFloor.index - 1, { direction: -1, scroll: true, focus: true });
-    });
-
-    document.getElementById('lobby-next')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        audioManager.unlock().then(() => {
-            ensureLobbyAmbient();
-            audioManager.playSfx('click');
-        });
-        selectLobbyCabinet(lobbyFloor.index + 1, { direction: 1, scroll: true, focus: true });
-    });
-
-    document.getElementById('lobby-start')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        playSelectedCabinet();
-    });
+    createArcadeRoom(lobbyFloor.tiles).then((room) => { lobbyFloor.room = room; });
 
     document.addEventListener('keydown', (e) => {
         if (isInGameView() || lobbyModalOpen()) return;
-        if (e.target && (e.target.closest('input') || e.target.closest('textarea'))) return;
 
-        const key = e.code;
-        if (key === 'ArrowLeft' || key === 'ArrowUp') {
+        const onTile = document.activeElement?.matches('.tile-play');
+        if (onTile && (e.code === 'Enter' || e.code === 'Space')) {
             e.preventDefault();
-            selectLobbyCabinet(lobbyFloor.index - 1, { direction: -1, scroll: true, focus: true });
-            audioManager.unlock().then(() => {
-                ensureLobbyAmbient();
-                audioManager.playSfx('click');
-            });
-        } else if (key === 'ArrowRight' || key === 'ArrowDown') {
-            e.preventDefault();
-            selectLobbyCabinet(lobbyFloor.index + 1, { direction: 1, scroll: true, focus: true });
-            audioManager.unlock().then(() => {
-                ensureLobbyAmbient();
-                audioManager.playSfx('click');
-            });
-        } else if (key === 'Enter' || key === 'Space') {
-            if (e.target && e.target.closest('.scores-btn, .mute-btn, .dock-nudge, .dock-start, .close-btn')) return;
-            e.preventDefault();
-            playSelectedCabinet();
+            if (e.repeat) return;
+            if (lobbyFloor.room) lobbyFloor.room.launch(lobbyFloor.index);
+            else document.activeElement.click();
+            return;
         }
+
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) return;
+        e.preventDefault();
+
+        if (!document.activeElement?.closest('.game-tile')) {
+            focusLobbyTile(lobbyFloor.index);
+        } else if (e.code === 'ArrowLeft') {
+            focusLobbyTile(lobbyFloor.index - 1);
+        } else if (e.code === 'ArrowRight') {
+            focusLobbyTile(lobbyFloor.index + 1);
+        } else {
+            focusLobbyTile(lobbyTileInDirection(e.code === 'ArrowUp' ? -1 : 1));
+        }
+
+        audioManager.unlock().then(() => {
+            if (isInGameView()) return;
+            ensureLobbyAmbient();
+            audioManager.playSfx('click');
+        });
     });
 }

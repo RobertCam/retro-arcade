@@ -25,7 +25,7 @@ function setupLobbyMusicOnGesture() {
         if (isInGameView()) return;
         // Opening a cabinet goes straight to game music — don't prime lobby first
         if (e && e.target && e.target.closest) {
-            const cabinet = e.target.closest('.arcade-cabinet');
+            const cabinet = e.target.closest('.game-tile');
             if (cabinet && !e.target.closest('.scores-btn')) return;
         }
         ensureLobbyAmbient();
@@ -62,7 +62,7 @@ document.addEventListener('DOMContentLoaded', function() {
     setupLobbyMusicOnGesture();
     setupArcadeFloor();
 
-    const arcadeCabinets = document.querySelectorAll('.arcade-cabinet');
+    const arcadeCabinets = document.querySelectorAll('.game-tile');
     arcadeCabinets.forEach(cabinet => {
         cabinet.addEventListener('click', function(e) {
             if (e.target.closest('.scores-btn')) return;
@@ -118,19 +118,27 @@ document.addEventListener('DOMContentLoaded', function() {
     setupInitialsInput();
 });
 
+function audioIcon(kind, off) {
+    const shape = kind === 'music'
+        ? '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'
+        : '<path d="M4 9v6h4l5 4V5L8 9z"/>' + (off ? '' : '<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>');
+    const slash = off ? '<path d="M3 3l18 18"/>' : '';
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}${slash}</svg>`;
+}
+
 function updateAudioButtonLabels() {
     const muted = typeof audioManager !== 'undefined' && audioManager.isMuted();
     const musicMuted = typeof audioManager !== 'undefined' && audioManager.isMusicMuted();
 
     document.querySelectorAll('.all-mute-btn').forEach((btn) => {
-        btn.textContent = muted ? '🔇' : '🔊';
+        btn.innerHTML = audioIcon('sound', muted);
         btn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
         btn.title = muted ? 'Unmute all sound' : 'Mute all sound';
         btn.classList.toggle('is-off', muted);
     });
 
     document.querySelectorAll('.music-mute-btn').forEach((btn) => {
-        btn.textContent = musicMuted ? '🎶' : '🎵';
+        btn.innerHTML = audioIcon('music', musicMuted);
         btn.setAttribute('aria-label', musicMuted ? 'Unmute music' : 'Mute music');
         btn.title = musicMuted ? 'Unmute music' : 'Mute music';
         btn.classList.toggle('is-off', musicMuted);
@@ -199,6 +207,7 @@ function openGame(gameName) {
 
     document.querySelector('.arcade-lobby').style.display = 'none';
     document.body.classList.remove('in-lobby');
+    document.body.classList.add('in-game');
     showGameLoading(gameName);
 
     if (typeof audioManager !== 'undefined') {
@@ -213,26 +222,39 @@ function openGame(gameName) {
     }
 
     const gameContainer = document.createElement('div');
-    gameContainer.className = 'game-container';
+    gameContainer.className = 'game-container play-cab';
+    gameContainer.dataset.game = gameName;
     gameContainer.innerHTML = `
-        <div class="game-header">
-            <button id="back-btn" class="back-btn">← Back to Lobby</button>
-            <h2 id="game-title">${getGameTitle(gameName)}</h2>
-            <div class="audio-controls game-audio-controls">
-                <button class="mute-btn music-mute-btn" aria-label="Mute music" title="Toggle music">🎵</button>
-                <button class="mute-btn all-mute-btn" aria-label="Mute" title="Toggle all sound">🔊</button>
+        <div class="play-cab-shell">
+            <div class="play-cab-side play-cab-side-l" aria-hidden="true"></div>
+            <div class="play-cab-side play-cab-side-r" aria-hidden="true"></div>
+            <div class="game-header play-marquee">
+                <button id="back-btn" class="back-btn">LOBBY</button>
+                <h2 id="game-title">${getGameTitle(gameName)}</h2>
+                <div class="audio-controls game-audio-controls">
+                    <button class="mute-btn music-mute-btn" aria-label="Mute music" title="Toggle music"></button>
+                    <button class="mute-btn all-mute-btn" aria-label="Mute" title="Toggle all sound"></button>
+                </div>
             </div>
-        </div>
-        <div class="game-content-wrapper">
-            <canvas id="game-canvas" class="game-canvas" width="800" height="600"></canvas>
-            <div id="game-stats-panel" class="game-stats-panel">
-                <div class="stats-content"></div>
+            <div class="play-monitor">
+                <div class="game-content-wrapper">
+                    <canvas id="game-canvas" class="game-canvas" width="800" height="600"></canvas>
+                    <div id="game-stats-panel" class="game-stats-panel">
+                        <div class="stats-content"></div>
+                    </div>
+                </div>
             </div>
-        </div>
-        <div class="game-controls">
-            <div class="controls-info">
-                <p id="controls-text">${getGameControls(gameName)}</p>
+            <div class="play-deck" aria-hidden="true">
+                <div class="play-stick"><span></span></div>
+                <div class="play-btns"><i></i><i></i><i></i></div>
+                <div class="play-coin">25¢</div>
             </div>
+            <div class="game-controls">
+                <div class="controls-info">
+                    <p id="controls-text">${getGameControls(gameName)}</p>
+                </div>
+            </div>
+            <div class="play-kick" aria-hidden="true"></div>
         </div>
     `;
 
@@ -272,6 +294,7 @@ function closeGame() {
 
     hideGameLoading();
     document.querySelector('.arcade-lobby').style.display = 'flex';
+    document.body.classList.remove('in-game');
     document.body.classList.add('in-lobby');
 
     if (typeof audioManager !== 'undefined') {
@@ -313,15 +336,15 @@ function getGameTitle(gameName) {
 
 function getGameControls(gameName) {
     const controls = {
-        'breakout': 'Arrow Keys: Move paddle | Space: Start/Pause | P: Pause | Catch MULTI / WIDE / LIFE capsules',
+        'breakout': '← →: Move paddle | Space: Launch | P: Pause',
         'jezzball': 'Mouse: Draw lines | Control: Change line direction | Space: Start | R: Reset',
         'rivet-rage': 'Arrows/WASD: Move | Auto-aim fire | 1-3: Level-up pick | Space: Pause | R: Reset',
         'tetris': 'Arrow Keys: Move/Rotate | Down: Soft Drop | Space: Hard Drop | X: Rotate | P: Pause | R: Reset',
         'mouse-pacman': '← → / A D: Turn | ↓ / S: Reverse | ↑ hold lane | Space: Start/Pause | P: Pause | R: Reset',
         'minigolf': 'Mouse: Drag from ball to aim and set power | Release to shoot | Space: Start | P: Pause',
         'space-invaders': '← →: Move | Space: Fire | P: Pause | R: Restart',
-        'circuit-breaker': 'Click: Rotate breaker | Arrows: Select | X/R: Rotate | Enter: Throw early | P: Pause',
-        'tidehold': 'Space: Start campaign / skip countdown | 1-3: Tower type | Click gold pad: Build | Select tower to specialize | P: Pause | R: Menu',
+        'circuit-breaker': 'Click: Rotate | Lever or Enter: Throw | Arrows + X/R: Keyboard | P: Pause',
+        'tidehold': 'Click a brass ring: Build | 1-3: Choose tower | Click a tower: Upgrade | Space: Next wave | P: Pause',
         'marble-noble': 'Click a marble to choose the opening | Jump into the empty well | Drag to orbit | 1-3: Board | Z: Undo | H: Hint | P: Pause | R: New opening'
     };
     return controls[gameName] || 'Check game instructions';
@@ -382,7 +405,7 @@ function setupTouchControlsForGame(gameName, game) {
             if (action === 'right') game.keys['ArrowRight'] = true;
             if (action === 'action') {
                 if (game.gameState === 'menu' || game.gameState === 'gameOver') game.startGame();
-                else if (game.waitingForNextTurn) game.startNextTurn();
+                else if (game.gameState === 'serve') game.launch();
                 else game.togglePause();
             }
         });

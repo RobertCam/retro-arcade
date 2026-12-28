@@ -56,12 +56,15 @@ class SpaceInvadersGame {
         this.alienStepTimer = 0;
         this.alienBaseStepDelay = 380;
         this.alienFireTimer = 0;
+        this.diveTimer = 0;
+        this.formationPhase = 0;
         this.ufoTimer = 0;
         this.waveClearFlash = 0;
         this.invincibleMs = 0;
         this.starPhase = 0;
         this.playerMoveDir = 0;
         this.fxParticles = [];
+        this.popups = [];
 
         this.spriteTextures = {};
         this.spriteManager = null;
@@ -115,6 +118,17 @@ class SpaceInvadersGame {
             const bg = this.graphics.getLayer('background');
             const fg = this.graphics.getLayer('foreground');
             this.uiLayer = this.graphics.getLayer('ui');
+
+            // The stock vignette is a flat grey sheet over the whole screen
+            this.nesEffects.crtVignetteIntensity = 0;
+            this.canvas.classList.add('fit-canvas');
+            const scene = Backdrops.paint('siege')[0].canvas;
+            const backdrop = new PIXI.Sprite(PIXI.Texture.from(scene));
+            backdrop.texture.source.scaleMode = 'linear';
+            backdrop.width = this.width + Backdrops.margin * 2;
+            backdrop.height = this.height + Backdrops.margin * 2;
+            backdrop.position.set(-Backdrops.margin, -Backdrops.margin);
+            bg.addChild(backdrop);
 
             this.stars = this.buildStars();
             this.staticBg = new PIXI.Graphics();
@@ -277,6 +291,7 @@ class SpaceInvadersGame {
         this.invincibleMs = 0;
         this.explosions = [];
         this.fxParticles = [];
+        this.popups = [];
         this.spawnWave();
         if (typeof audioManager !== 'undefined') audioManager.playGameSfx('space-invaders', 'start');
     }
@@ -308,6 +323,8 @@ class SpaceInvadersGame {
         this.alienDir = 1;
         this.alienStepTimer = 0;
         this.alienFireTimer = 0;
+        this.diveTimer = 1400;
+        this.formationPhase = 0;
         this.waveClearFlash = 0;
 
         const cols = 11;
@@ -343,7 +360,14 @@ class SpaceInvadersGame {
                     type,
                     points,
                     color,
-                    anim: 0
+                    anim: 0,
+                    mode: 'form',
+                    wx: 0,
+                    wy: 0,
+                    diveT: 0,
+                    diveFromX: 0,
+                    diveFromY: 0,
+                    diveSide: 1
                 });
             }
         }
@@ -398,18 +422,19 @@ class SpaceInvadersGame {
             y: this.player.y - 8,
             w: 4,
             h: 12,
-            vy: -9,
+            vy: -11,
             active: true
         };
         if (typeof audioManager !== 'undefined') audioManager.playGameSfx('space-invaders', 'shoot');
     }
 
-    fireAlienBullet(fromAlien) {
+    fireAlienBullet(fromAlien, vx = 0) {
         this.alienBullets.push({
             x: fromAlien.x,
             y: fromAlien.y + fromAlien.h,
             w: 4,
             h: 10,
+            vx,
             vy: 5 + this.wave * 0.55
         });
     }
@@ -451,6 +476,8 @@ class SpaceInvadersGame {
         const dtNorm = dt / 16.67;
         this.updateExplosions(dt);
         this.updateFxParticles(dtNorm);
+        this.popups.forEach((p) => { p.life -= dt; p.y -= 0.6 * dtNorm; });
+        this.popups = this.popups.filter((p) => p.life > 0);
 
         if (this.waveClearFlash > 0) {
             this.waveClearFlash -= dt;
@@ -485,65 +512,204 @@ class SpaceInvadersGame {
         const b = this.playerBullet;
         if (!b?.active) return;
         b.y += b.vy * dtNorm;
-        if (b.y < 40) b.active = false;
+        if (b.y + b.h < 0) b.active = false;
+    }
+
+    alienWorldPos(alien) {
+        if (alien.mode !== 'form') {
+            return { x: alien.wx, y: alien.wy };
+        }
+        const sway = Math.sin(this.formationPhase) * 14;
+        return { x: alien.x + this.formationX + sway, y: alien.y };
+    }
+
+    /**
+     * Galaxian-style squadron: a leader from one flank and its nearest
+     * neighbours flash a warning, loop out of formation and swoop at the ship.
+     */
+    launchSquadron() {
+        const ready = this.aliens.filter((a) => a.alive && a.mode === 'form');
+        const busy = this.aliens.filter((a) => a.alive && a.mode !== 'form').length;
+        const room = Math.min(ready.length, 6 - busy, 3 + Math.floor((this.wave - 1) / 3));
+        if (room <= 0) return;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const edge = side < 0 ? Math.min(...ready.map((a) => a.col)) : Math.max(...ready.map((a) => a.col));
+        const flank = ready.filter((a) => a.col === edge);
+        const lead = flank[Math.floor(Math.random() * flank.length)];
+        ready
+            .sort((m, n) => Math.hypot(m.x - lead.x, m.y - lead.y) - Math.hypot(n.x - lead.x, n.y - lead.y))
+            .slice(0, room)
+            .forEach((a, i) => this.startDive(a, side, i));
+        this.sfx('dive');
+    }
+
+    startDive(alien, side = 1, slot = 0) {
+        if (!alien?.alive || alien.mode !== 'form') return;
+        const home = this.alienWorldPos(alien);
+        alien.mode = 'warn';
+        alien.warnMs = 480 + slot * 170;
+        alien.diveSide = side;
+        alien.slot = slot;
+        alien.shots = 2;
+        alien.wx = home.x;
+        alien.wy = home.y;
+        alien.rot = 0;
+        alien.trail = [];
+    }
+
+    updateDiver(a, dt) {
+        const n = dt / 16.67;
+        if (a.mode === 'warn') {
+            const home = this.homePos(a);
+            a.wx = home.x + (Math.random() - 0.5) * 3;
+            a.wy = home.y;
+            a.warnMs -= dt;
+            if (a.warnMs <= 0) {
+                a.mode = 'dive';
+                a.diveT = 0;
+                a.loop = 0;
+                a.wx = home.x;
+            }
+            return;
+        }
+
+        a.trail.push({ x: a.wx + a.w / 2, y: a.wy + a.h / 2 });
+        if (a.trail.length > 22) a.trail.shift();
+        const speed = 4 + Math.min(2.2, this.wave * 0.22);
+
+        if (a.mode === 'dive') {
+            let vx;
+            let vy;
+            if (a.loop < Math.PI) {
+                // Peel up and over towards the outside, ending nose-down
+                a.loop += (speed / 40) * n;
+                vx = Math.sin(a.loop) * a.diveSide * speed;
+                vy = -Math.cos(a.loop) * speed;
+            } else {
+                a.diveT += n;
+                const aim = this.player.x - a.w / 2 + (a.slot % 2 ? 1 : -1) * Math.ceil(a.slot / 2) * 46;
+                const pull = Math.max(-1, Math.min(1, (aim - a.wx) / 130));
+                vx = (pull * 0.95 + Math.sin(a.diveT * 0.075) * 0.55 * a.diveSide) * speed;
+                vy = speed;
+                if (a.shots > 0 && a.wy > 230 && a.wy < 430 && Math.random() < 0.05 * n) {
+                    a.shots--;
+                    this.fireAlienBullet({ x: a.wx + a.w / 2, y: a.wy, h: a.h }, Math.max(-1.6, Math.min(1.6, (this.player.x - a.wx) / 90)));
+                }
+            }
+            a.wx = Math.max(6, Math.min(this.width - a.w - 6, a.wx + vx * n));
+            a.wy += vy * n;
+            this.turnTo(a, Math.atan2(vy, vx) - Math.PI / 2, 0.2 * n);
+            // Divers plough straight through the bunkers
+            for (const bunker of this.bunkers) {
+                if (this.hitBunker(a.wx + 6, a.wy + 4, a.w - 12, a.h - 6, bunker)) this.sparkle(a.wx + a.w / 2, a.wy + a.h, 0x7dffa8, 2);
+            }
+            if (a.wy > this.height + 24) {
+                a.mode = 'return';
+                a.wx = this.homePos(a).x;
+                a.wy = -36;
+                a.trail = [];
+            }
+            return;
+        }
+
+        const home = this.homePos(a);
+        const dx = home.x - a.wx;
+        const dy = home.y - a.wy;
+        const d = Math.hypot(dx, dy);
+        const step = Math.min(d, 3.4 * n);
+        if (d < 4) {
+            a.mode = 'form';
+            a.trail = [];
+            a.rot = 0;
+            return;
+        }
+        a.wx += (dx / d) * step;
+        a.wy += (dy / d) * step;
+        this.turnTo(a, 0, 0.2 * n);
+    }
+
+    homePos(a) {
+        return { x: a.x + this.formationX + Math.sin(this.formationPhase) * 14, y: a.y };
+    }
+
+    turnTo(a, target, k) {
+        let d = target - a.rot;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        a.rot += d * Math.min(1, k);
+    }
+
+    sparkle(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+            this.fxParticles.push({ x, y, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, life: 260, maxLife: 260, size: 2.5, color });
+        }
+    }
+
+    sfx(name) {
+        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('space-invaders', name);
     }
 
     updateAliens(dt) {
+        const dtNorm = dt / 16.67;
+        this.formationPhase += dt * 0.0022;
         this.alienStepTimer += dt;
         const delay = this.getAlienStepDelay();
-        if (this.alienStepTimer < delay) return;
-        this.alienStepTimer = 0;
+        if (this.alienStepTimer >= delay) {
+            this.alienStepTimer = 0;
+            const stepX = 8;
+            const margin = 36;
+            let minX = Infinity;
+            let maxX = -Infinity;
+            for (const a of this.aliens) {
+                if (!a.alive || a.mode !== 'form') continue;
+                const pos = this.alienWorldPos(a);
+                minX = Math.min(minX, pos.x);
+                maxX = Math.max(maxX, pos.x + a.w);
+            }
+            if (Number.isFinite(minX)) {
+                if ((this.alienDir > 0 && maxX >= this.width - margin) ||
+                    (this.alienDir < 0 && minX <= margin)) {
+                    this.alienDir *= -1;
+                } else {
+                    this.formationX += this.alienDir * stepX;
+                }
+            }
+            for (const a of this.aliens) {
+                if (a.alive) a.anim = 1 - a.anim;
+            }
+        }
 
-        const stepX = 10;
-        const stepDown = 18;
-        const margin = 40;
+        this.diveTimer -= dt;
+        if (this.diveTimer <= 0) {
+            this.diveTimer = Math.max(1500, 3300 - this.wave * 200);
+            this.launchSquadron();
+        }
 
-        let minX = Infinity;
-        let maxX = -Infinity;
         for (const a of this.aliens) {
             if (!a.alive) continue;
-            const ax = a.x + this.formationX;
-            minX = Math.min(minX, ax);
-            maxX = Math.max(maxX, ax + a.w);
-        }
-        if (!Number.isFinite(minX)) return;
+            if (a.mode !== 'form') this.updateDiver(a, dt);
 
-        let drop = false;
-        if ((this.alienDir > 0 && maxX >= this.width - margin) ||
-            (this.alienDir < 0 && minX <= margin)) {
-            this.alienDir *= -1;
-            drop = true;
-        }
-
-        if (drop) {
-            for (const a of this.aliens) {
-                if (a.alive) a.y += stepDown;
+            const pos = this.alienWorldPos(a);
+            if (this.invincibleMs <= 0 &&
+                this.hitRect(pos.x, pos.y, a.w, a.h,
+                    this.player.x - this.player.w / 2, this.player.y - this.player.h / 2,
+                    this.player.w, this.player.h)) {
+                a.alive = false;
+                this.spawnExplosion(pos.x + a.w / 2, pos.y + a.h / 2);
+                this.loseLife();
             }
-        } else {
-            this.formationX += this.alienDir * stepX;
         }
 
-        for (const a of this.aliens) {
-            if (a.alive) a.anim = 1 - a.anim;
-        }
-
-        this.alienFireTimer += delay;
-        if (this.alienFireTimer > 550) {
+        this.alienFireTimer += dt;
+        if (this.alienFireTimer > 620) {
             this.alienFireTimer = 0;
             this.tryAlienFire();
-            if (this.wave >= 4 && Math.random() < 0.35) this.tryAlienFire();
-        }
-
-        for (const a of this.aliens) {
-            if (a.alive && a.y + a.h >= this.player.y - 10) {
-                this.gameOver();
-                return;
-            }
+            if (this.wave >= 3 && Math.random() < 0.4) this.tryAlienFire();
         }
     }
 
     tryAlienFire() {
-        const alive = this.aliens.filter((a) => a.alive);
+        const alive = this.aliens.filter((a) => a.alive && a.mode === 'form');
         if (!alive.length) return;
         if (Math.random() > 0.55 + this.wave * 0.07) return;
 
@@ -554,8 +720,8 @@ class SpaceInvadersGame {
         const shooters = Object.values(cols);
         const shooter = shooters[Math.floor(Math.random() * shooters.length)];
         this.fireAlienBullet({
-            x: shooter.x + this.formationX + shooter.w / 2,
-            y: shooter.y,
+            x: this.alienWorldPos(shooter).x + shooter.w / 2,
+            y: this.alienWorldPos(shooter).y,
             h: shooter.h
         });
     }
@@ -582,6 +748,7 @@ class SpaceInvadersGame {
     updateAlienBullets(dtNorm) {
         for (let i = this.alienBullets.length - 1; i >= 0; i--) {
             const b = this.alienBullets[i];
+            b.x += b.vx * dtNorm;
             b.y += b.vy * dtNorm;
             if (b.y > this.height) this.alienBullets.splice(i, 1);
         }
@@ -605,12 +772,17 @@ class SpaceInvadersGame {
         if (pb?.active) {
             for (const a of this.aliens) {
                 if (!a.alive) continue;
-                const ax = a.x + this.formationX;
-                if (this.hitRect(pb.x - pb.w / 2, pb.y, pb.w, pb.h, ax, a.y, a.w, a.h)) {
+                const pos = this.alienWorldPos(a);
+                if (this.hitRect(pb.x - pb.w / 2, pb.y, pb.w, pb.h, pos.x, pos.y, a.w, a.h)) {
                     a.alive = false;
-                    this.score += a.points;
+                    const bonus = a.mode === 'dive' ? a.points * 2 : 0;
+                    this.score += a.points + bonus;
+                    if (bonus) {
+                        this.popups.push({ x: pos.x + a.w / 2, y: pos.y, text: `+${a.points + bonus}`, life: 700 });
+                        this.sparkle(pos.x + a.w / 2, pos.y + a.h / 2, a.color, 14);
+                    }
                     pb.active = false;
-                    this.spawnExplosion(ax + a.w / 2, a.y + a.h / 2);
+                    this.spawnExplosion(pos.x + a.w / 2, pos.y + a.h / 2);
                     if (typeof audioManager !== 'undefined') audioManager.playGameSfx('space-invaders', 'alienHit');
                     break;
                 }
@@ -678,23 +850,6 @@ class SpaceInvadersGame {
 
     drawStaticBackground(gfx) {
         gfx.clear();
-        gfx.beginFill(0x070b16);
-        gfx.drawRect(0, 0, this.width, this.height);
-        gfx.endFill();
-
-        // Soft nebula blobs (cleaner than flat bands)
-        const nebulae = [
-            { x: 120, y: 90, w: 260, h: 110, color: 0x1a2850, a: 0.35 },
-            { x: 480, y: 150, w: 300, h: 130, color: 0x182040, a: 0.3 },
-            { x: 280, y: 260, w: 240, h: 90, color: 0x102838, a: 0.28 },
-            { x: 40, y: 320, w: 180, h: 80, color: 0x141a30, a: 0.25 }
-        ];
-        for (const n of nebulae) {
-            gfx.beginFill(n.color, n.a);
-            gfx.drawEllipse(n.x, n.y, n.w / 2, n.h / 2);
-            gfx.endFill();
-        }
-
         if (this.stars) {
             for (const s of this.stars) {
                 const twinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.starPhase * s.speed + s.phase));
@@ -705,21 +860,13 @@ class SpaceInvadersGame {
             }
         }
 
-        // Horizon / defense platform
-        gfx.beginFill(0x0c1524, 1);
-        gfx.drawRect(0, this.height - 36, this.width, 36);
-        gfx.endFill();
-        gfx.beginFill(0x15243a, 1);
-        gfx.drawRect(0, this.height - 36, this.width, 3);
-        gfx.endFill();
-        gfx.lineStyle(1, 0x3ecfbf, 0.45);
-        gfx.moveTo(0, this.height - 34);
-        gfx.lineTo(this.width, this.height - 34);
-        // subtle deck ticks
-        gfx.lineStyle(1, 0x2a3d58, 0.55);
-        for (let x = 20; x < this.width; x += 40) {
-            gfx.moveTo(x, this.height - 30);
-            gfx.lineTo(x, this.height - 22);
+        // Launch deck
+        gfx.rect(0, this.height - 30, this.width, 30).fill({ color: 0x0a1220, alpha: 0.88 });
+        gfx.rect(0, this.height - 30, this.width, 2).fill({ color: 0x6fe0ff, alpha: 0.9 });
+        for (let x = 0; x < this.width; x += 40) {
+            gfx.rect(x + 2, this.height - 25, 36, 21).fill({ color: 0x24354f, alpha: 0.9 });
+            gfx.rect(x + 2, this.height - 25, 36, 2).fill({ color: 0x5d7ca6, alpha: 0.8 });
+            gfx.rect(x + 16, this.height - 15, 8, 3).fill({ color: (x / 40) % 2 ? 0xffb347 : 0x55e0ff, alpha: 0.9 });
         }
     }
 
@@ -818,18 +965,49 @@ class SpaceInvadersGame {
             container.addChild(bunkerGfx);
         }
 
-        for (const a of this.aliens) {
-            if (!a.alive) continue;
+        // Divers draw last so they pass in front of the formation
+        const order = this.aliens.filter((a) => a.alive).sort((m, n) => (m.mode !== 'form') - (n.mode !== 'form'));
+        const streaks = new PIXI.Graphics();
+        for (const a of order) {
+            if (a.mode !== 'dive' || !a.trail) continue;
+            a.trail.forEach((p, i) => {
+                const k = (i + 1) / a.trail.length;
+                streaks.beginFill(a.color, k * 0.28);
+                streaks.drawCircle(p.x, p.y, 3 + k * 11);
+                streaks.endFill();
+                streaks.beginFill(i % 2 ? 0xffb347 : 0xfff2b0, k * k * 0.75);
+                streaks.drawCircle(p.x, p.y, 1 + k * 4.5);
+                streaks.endFill();
+            });
+        }
+        container.addChild(streaks);
+        for (const a of order) {
             const frame = a.anim ? 'b' : 'a';
             const prefix = a.type === 'top' ? 'alien-top' : a.type === 'mid' ? 'alien-mid' : 'alien-bot';
-            const ax = a.x + this.formationX;
-            this.blitSprite(container, `${prefix}-${frame}`, ax + a.w / 2, a.y + a.h / 2, {
-                width: a.w + 2,
-                height: Math.round((a.w + 2) * (32 / 44)),
+            const pos = this.alienWorldPos(a);
+            const cx = pos.x + a.w / 2;
+            const cy = pos.y + a.h / 2;
+            const warn = a.mode === 'warn';
+            const lit = warn && Math.floor(a.warnMs / 80) % 2 === 0;
+            if (warn) {
+                const ring = new PIXI.Graphics();
+                ring.circle(cx, cy, 17 + (a.warnMs % 240) / 24).stroke({ width: 2.5, color: lit ? 0xffffff : 0xff3b3b, alpha: 0.95 });
+                container.addChild(ring);
+            }
+            const size = (a.w + 2) * (a.mode === 'dive' ? 1.4 : warn ? 1.2 : 1);
+            const spr = this.blitSprite(container, `${prefix}-${frame}`, cx, cy, {
+                width: size,
+                height: Math.round(size * (32 / 44)),
                 anchorX: 0.5,
                 anchorY: 0.5,
+                tint: lit ? 0xff6a6a : undefined,
                 fallback: (c, x, y) => this.drawAlienFallback(c, x - a.w / 2, y - a.h / 2, a)
             });
+            if (spr && a.rot) {
+                spr.anchor.set(0.5);
+                spr.position.set(cx, cy);
+                spr.rotation = a.rot;
+            }
         }
 
         if (this.ufo?.active) {
@@ -934,6 +1112,14 @@ class SpaceInvadersGame {
             });
         }
 
+        for (const p of this.popups) {
+            const label = new PIXI.Text(p.text, { fontFamily: 'Courier New', fontSize: 20, fontWeight: 'bold', fill: 0xffe566 });
+            label.anchor.set(0.5);
+            label.position.set(p.x, p.y);
+            label.alpha = Math.min(1, p.life / 300);
+            container.addChild(label);
+        }
+
         // Explosion sparks
         if (this.fxParticles.length) {
             const sparkGfx = new PIXI.Graphics();
@@ -1010,7 +1196,7 @@ class SpaceInvadersGame {
         const best = highScoreManager.getTopScore('space-invaders');
         this.addCenterText(layer, `BEST  ${Utils.formatScore(best)}`, 0xd4a0ff, 18, -55);
         this.addCenterText(layer, '← → Move     SPACE Fire', 0xe8eef8, 16, -5);
-        this.addCenterText(layer, 'Hold the line. Clear every wave.', 0x9aabc4, 15, 28);
+        this.addCenterText(layer, 'Watch for dive-bombing squadrons.', 0x9aabc4, 15, 28);
         this.addCenterText(layer, 'PRESS SPACE TO START', 0xffe566, 20, 72);
         if (this.gameState === 'gameOver') {
             this.addCenterText(layer, 'GAME OVER', 0xff5a5a, 34, -140);

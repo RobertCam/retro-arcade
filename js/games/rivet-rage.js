@@ -1,7 +1,7 @@
 /**
  * Rivet Rage — endless top-down auto-aim arena shooter.
  * Worker vs oligarch goons. Vampire Survivors-lite leveling.
- * Rendering uses pooled sprites + a one-time arena (no per-frame Graphics spam).
+ * This file is the rules: worlds live in rivet-sectors.js, visuals in rivet-view.js.
  */
 const RIVET_RAGE = {
     playerSpeed: 2.4,
@@ -18,7 +18,8 @@ const RIVET_RAGE = {
     pickupMagnet: 42,
     waveDurationMs: 20000,
     timeBonusPerSec: 2,
-    arenaEveryWaves: 3
+    wavesPerSector: 3,
+    cell: 40
 };
 
 const RR_WEAPONS = {
@@ -147,88 +148,10 @@ const RR_ENEMIES = {
     goon: { hp: 22, speed: 0.95, radius: 13, xp: 3, score: 25, unlockWave: 1, deathColor: 0x4a7ad4 },
     bagger: { hp: 30, speed: 0.72, radius: 14, xp: 5, score: 40, unlockWave: 4, shootCd: 2000, deathColor: 0xffd700 },
     bruiser: { hp: 95, speed: 0.62, radius: 18, xp: 10, score: 80, unlockWave: 7, deathColor: 0xff4444 },
-    drone: { hp: 16, speed: 1.85, radius: 12, xp: 5, score: 35, unlockWave: 10, deathColor: 0x44ff88 }
+    drone: { hp: 16, speed: 1.85, radius: 12, xp: 5, score: 35, unlockWave: 10, deathColor: 0x44ff88 },
+    // Guards the lift of every sector; never spawns at random
+    tycoon: { hp: 420, speed: 0.8, radius: 26, xp: 40, score: 500, unlockWave: 999, shootCd: 1500, deathColor: 0xffd23f }
 };
-
-/** Obstacle layouts — swapped every few waves */
-const RR_ARENAS = [
-    {
-        id: 'yard',
-        name: 'LOADING YARD',
-        floorA: 0x4a5568, floorB: 0x343e4e, edge: 0xe0b83a, accent: 0x6a7a90,
-        obstacles: [
-            { x: 180, y: 150, w: 56, h: 56, kind: 'crate' },
-            { x: 564, y: 150, w: 56, h: 56, kind: 'crate' },
-            { x: 180, y: 400, w: 56, h: 56, kind: 'crate' },
-            { x: 564, y: 400, w: 56, h: 56, kind: 'crate' },
-            { x: 372, y: 270, w: 56, h: 56, kind: 'pillar' }
-        ]
-    },
-    {
-        id: 'lanes',
-        name: 'ASSEMBLY LANES',
-        floorA: 0x3d5864, floorB: 0x2c444e, edge: 0x55c4ee, accent: 0x4a7080,
-        obstacles: [
-            { x: 140, y: 120, w: 48, h: 140, kind: 'pipe' },
-            { x: 140, y: 360, w: 48, h: 140, kind: 'pipe' },
-            { x: 612, y: 120, w: 48, h: 140, kind: 'pipe' },
-            { x: 612, y: 360, w: 48, h: 140, kind: 'pipe' },
-            { x: 340, y: 250, w: 120, h: 48, kind: 'crate' }
-        ]
-    },
-    {
-        id: 'foundry',
-        name: 'FOUNDRY FLOOR',
-        floorA: 0x5c342c, floorB: 0x42241e, edge: 0xff7733, accent: 0x8a4830,
-        obstacles: [
-            { x: 100, y: 100, w: 64, h: 64, kind: 'pillar' },
-            { x: 636, y: 100, w: 64, h: 64, kind: 'pillar' },
-            { x: 100, y: 436, w: 64, h: 64, kind: 'pillar' },
-            { x: 636, y: 436, w: 64, h: 64, kind: 'pillar' },
-            { x: 280, y: 260, w: 48, h: 80, kind: 'pipe' },
-            { x: 472, y: 260, w: 48, h: 80, kind: 'pipe' }
-        ]
-    },
-    {
-        id: 'cross',
-        name: 'CROSS DOCK',
-        floorA: 0x3e5240, floorB: 0x2c3c32, edge: 0x9adf55, accent: 0x5a7850,
-        obstacles: [
-            { x: 120, y: 268, w: 200, h: 48, kind: 'crate' },
-            { x: 480, y: 268, w: 200, h: 48, kind: 'crate' },
-            { x: 376, y: 100, w: 48, h: 160, kind: 'pipe' },
-            { x: 376, y: 360, w: 48, h: 160, kind: 'pipe' }
-        ]
-    },
-    {
-        id: 'ring',
-        name: 'RING DECK',
-        floorA: 0x524838, floorB: 0x3c3428, edge: 0xf0c050, accent: 0x7a6848,
-        obstacles: [
-            { x: 220, y: 160, w: 56, h: 56, kind: 'pillar' },
-            { x: 524, y: 160, w: 56, h: 56, kind: 'pillar' },
-            { x: 220, y: 384, w: 56, h: 56, kind: 'pillar' },
-            { x: 524, y: 384, w: 56, h: 56, kind: 'pillar' },
-            { x: 372, y: 120, w: 56, h: 40, kind: 'crate' },
-            { x: 372, y: 440, w: 56, h: 40, kind: 'crate' },
-            { x: 120, y: 280, w: 40, h: 56, kind: 'crate' },
-            { x: 640, y: 280, w: 40, h: 56, kind: 'crate' }
-        ]
-    },
-    {
-        id: 'corridor',
-        name: 'SERVICE CORRIDOR',
-        floorA: 0x443c5c, floorB: 0x322c44, edge: 0xc488ff, accent: 0x685888,
-        obstacles: [
-            { x: 80, y: 80, w: 280, h: 48, kind: 'pipe' },
-            { x: 440, y: 80, w: 280, h: 48, kind: 'pipe' },
-            { x: 80, y: 472, w: 280, h: 48, kind: 'pipe' },
-            { x: 440, y: 472, w: 280, h: 48, kind: 'pipe' },
-            { x: 372, y: 220, w: 56, h: 56, kind: 'pillar' },
-            { x: 372, y: 340, w: 56, h: 56, kind: 'pillar' }
-        ]
-    }
-];
 
 class RivetRageGame {
     constructor(canvas) {
@@ -244,11 +167,11 @@ class RivetRageGame {
             this.graphics = null;
         } else {
             this.ctx = null;
-            this.graphics = new GraphicsCore(canvas, {
+            this.graphics = new ThreeGraphicsCore(canvas, {
                 width: this.width,
                 height: this.height,
                 backgroundColor: 0x151c28,
-                pixelPerfect: true
+                cameraMode: 'world3d'
             });
         }
 
@@ -260,14 +183,9 @@ class RivetRageGame {
         this.shootSfxCd = 0;
         this.hitSfxCd = 0;
         this.statsPanelCd = 0;
-        this.hudDirty = true;
-        this.overlayState = null;
-
-        this.textures = null;
-        this.scene = null;
-        this.arenaIndex = 0;
-        this.arenaBannerMs = 0;
-        this.arenaBannerName = '';
+        this.view = null;
+        this.bannerMs = 0;
+        this.bannerName = '';
 
         this.obstacles = [];
         this.resetRunState();
@@ -292,8 +210,8 @@ class RivetRageGame {
         this.timeBonusAcc = 0;
 
         this.player = {
-            x: this.width / 2,
-            y: this.height / 2,
+            x: 0,
+            y: 0,
             radius: RIVET_RAGE.playerRadius,
             speed: RIVET_RAGE.playerSpeed,
             hp: RIVET_RAGE.playerMaxHp,
@@ -348,855 +266,274 @@ class RivetRageGame {
         this.waveTimer = 0;
         this.spawnTimer = 0;
         this.levelUpCards = [];
-        this.hudDirty = true;
-        this.overlayState = null;
-        this.arenaBannerMs = 0;
-        this.pendingArena = null;
-        this.pendingArenaMs = 0;
-        this.selectedRun = 0;
-        this.applyArenaLayout(0, false);
+        this.selectedRun = this.selectedRun || 0;
+        this.sector = 0;
+        this.enterSector(0);
     }
 
-    applyArenaLayout(index, announce = true) {
-        this.arenaIndex = ((index % RR_ARENAS.length) + RR_ARENAS.length) % RR_ARENAS.length;
-        const layout = RR_ARENAS[this.arenaIndex];
-        this.obstacles = layout.obstacles.map((o) => ({ ...o }));
-        if (announce) {
-            this.arenaBannerName = layout.name;
-            this.arenaBannerMs = 2400;
-        }
+    // ── Sectors ─────────────────────────────────────────────────────
 
-        // Soft transition: stay near current spot if possible, never dump into a swarm
-        if (this.player) {
-            this.resolveObstacles(this.player);
-            // If still overlapping a fat obstacle cluster, fall back to center
-            let stuck = false;
-            for (const o of this.obstacles) {
-                const nearestX = Math.max(o.x, Math.min(this.player.x, o.x + o.w));
-                const nearestY = Math.max(o.y, Math.min(this.player.y, o.y + o.h));
-                if (Math.hypot(this.player.x - nearestX, this.player.y - nearestY) < this.player.radius - 1) {
-                    stuck = true;
-                    break;
-                }
-            }
-            if (stuck) {
-                this.player.x = this.width / 2;
-                this.player.y = this.height / 2;
-                this.resolveObstacles(this.player);
-            }
-            this.player.invincibleMs = Math.max(this.player.invincibleMs, 2500);
-            this.player.vx = 0;
-            this.player.vy = 0;
-        }
-
+    enterSector(index) {
+        this.sector = index;
+        const def = RR_SECTORS[index % RR_SECTORS.length];
+        this.map = def;
+        this.worldW = def.w;
+        this.worldH = def.h;
+        this.obstacles = def.solids.map((o) => ({ ...o }));
+        this.barrels = def.barrels.map(([x, y]) => ({ x, y, radius: 15, hp: 1 }));
+        this.caches = def.caches.map(([x, y]) => ({ x, y, radius: 22 }));
+        this.vents = (def.vents || []).map((v) => ({ ...v, on: false }));
+        this.liftOpen = false;
+        this.sectorWaves = 0;
+        this.enemies = [];
         this.enemyBullets = [];
-        this.zones = [];
         this.projectiles = [];
-        this.relocateEnemiesAfterArenaSwap();
-        this.spawnTimer = Math.max(this.spawnTimer, 2200);
+        this.zones = [];
+        this.pickups = [];
+        this.particles = [];
+        this.player.x = def.start[0];
+        this.player.y = def.start[1];
+        this.player.invincibleMs = Math.max(this.player.invincibleMs, 1500);
+        this.player.burnCd = 0;
+        this.spawnTimer = Math.max(this.spawnTimer, 1400);
+        this.announce(def.name);
+        this.buildGrid();
+        this.view?.buildSector();
+    }
 
-        if (this.scene?.arena) {
-            this.scene.arena.removeChildren();
-            this.drawStaticArena(this.scene.arena);
+    announce(text) {
+        this.bannerName = text;
+        this.bannerMs = 2400;
+    }
+
+    inside(x, y, pad) {
+        if (x < pad || y < pad || x > this.worldW - pad || y > this.worldH - pad) return false;
+        if (!this.map.round) return true;
+        const rx = this.worldW / 2 - pad;
+        const ry = this.worldH / 2 - pad;
+        return ((x - this.worldW / 2) / rx) ** 2 + ((y - this.worldH / 2) / ry) ** 2 <= 1;
+    }
+
+    keepInside(ent, pad) {
+        ent.x = Math.max(pad, Math.min(this.worldW - pad, ent.x));
+        ent.y = Math.max(pad, Math.min(this.worldH - pad, ent.y));
+        if (!this.map.round) return;
+        const nx = (ent.x - this.worldW / 2) / (this.worldW / 2 - pad);
+        const ny = (ent.y - this.worldH / 2) / (this.worldH / 2 - pad);
+        const d = Math.hypot(nx, ny);
+        if (d > 1) {
+            ent.x = this.worldW / 2 + (nx / d) * (this.worldW / 2 - pad);
+            ent.y = this.worldH / 2 + (ny / d) * (this.worldH / 2 - pad);
         }
     }
 
-    relocateEnemiesAfterArenaSwap() {
-        if (!this.player) return;
-        const safeR = 160;
-        for (const e of this.enemies) {
-            this.resolveObstacles(e);
-            const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-            if (dist < safeR) {
-                this.placeOnMapEdge(e);
-                this.resolveObstacles(e);
+    inRect(x, y, r) {
+        return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+    }
+
+    /** Walkability grid; goons follow a distance field across it to get round walls. */
+    buildGrid() {
+        const S = RIVET_RAGE.cell;
+        this.gridW = Math.ceil(this.worldW / S);
+        this.gridH = Math.ceil(this.worldH / S);
+        this.blocked = new Uint8Array(this.gridW * this.gridH);
+        this.flow = new Int16Array(this.gridW * this.gridH).fill(-1);
+        for (let gy = 0; gy < this.gridH; gy++) {
+            for (let gx = 0; gx < this.gridW; gx++) {
+                const x = (gx + 0.5) * S;
+                const y = (gy + 0.5) * S;
+                const near = (list, pad) => (list || []).some((o) => x > o.x - pad && x < o.x + o.w + pad && y > o.y - pad && y < o.y + o.h + pad);
+                if (!this.inside(x, y, 20) || near(this.obstacles, 14) || near(this.map.molten, 6)) this.blocked[gy * this.gridW + gx] = 1;
             }
         }
+        this.flowTimer = 0;
+        this.updateFlow();
     }
 
-    placeOnMapEdge(ent) {
-        const edge = Math.floor(Math.random() * 4);
-        const m = 40;
-        if (edge === 0) { ent.x = Math.random() * this.width; ent.y = m; }
-        else if (edge === 1) { ent.x = this.width - m; ent.y = Math.random() * this.height; }
-        else if (edge === 2) { ent.x = Math.random() * this.width; ent.y = this.height - m; }
-        else { ent.x = m; ent.y = Math.random() * this.height; }
+    cellOf(x, y) {
+        const S = RIVET_RAGE.cell;
+        const gx = Math.max(0, Math.min(this.gridW - 1, Math.floor(x / S)));
+        const gy = Math.max(0, Math.min(this.gridH - 1, Math.floor(y / S)));
+        return gy * this.gridW + gx;
     }
 
-    arenaIndexForWave(wave) {
-        return Math.floor((Math.max(1, wave) - 1) / RIVET_RAGE.arenaEveryWaves) % RR_ARENAS.length;
-    }
-
-    // ── Texture / scene bootstrap ───────────────────────────────────
-
-    makeTex(draw, size, sizeY) {
-        const c = document.createElement('canvas');
-        c.width = size;
-        c.height = sizeY || size;
-        const ctx = c.getContext('2d');
-        ctx.imageSmoothingEnabled = true;
-        if (typeof ctx.roundRect !== 'function') {
-            ctx.roundRect = function(x, y, w, h, r) {
-                const rad = Math.min(r || 0, w / 2, h / 2);
-                this.beginPath();
-                this.moveTo(x + rad, y);
-                this.arcTo(x + w, y, x + w, y + h, rad);
-                this.arcTo(x + w, y + h, x, y + h, rad);
-                this.arcTo(x, y + h, x, y, rad);
-                this.arcTo(x, y, x + w, y, rad);
-                this.closePath();
+    updateFlow() {
+        const { gridW: W, gridH: H, blocked, flow } = this;
+        flow.fill(-1);
+        const queue = new Int32Array(W * H);
+        const start = this.cellOf(this.player.x, this.player.y);
+        let head = 0;
+        let tail = 0;
+        flow[start] = 0;
+        queue[tail++] = start;
+        while (head < tail) {
+            const c = queue[head++];
+            const x = c % W;
+            const push = (n, ok) => {
+                if (ok && flow[n] < 0 && !blocked[n]) {
+                    flow[n] = flow[c] + 1;
+                    queue[tail++] = n;
+                }
             };
-        }
-        draw(ctx, c.width, c.height);
-        const tex = PIXI.Texture.from(c);
-        const mode = PIXI.SCALE_MODES.LINEAR;
-        if (tex.baseTexture) tex.baseTexture.scaleMode = mode;
-        else if (tex.source) tex.source.scaleMode = 'linear';
-        return tex;
-    }
-
-    paintRivet(ctx, x, y, r = 2.2) {
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = '#2a2418';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(x - r * 0.25, y - r * 0.3, r * 0.45, 0, Math.PI * 2);
-        ctx.fillStyle = '#f0d8a0';
-        ctx.fill();
-    }
-
-    paintCircle(ctx, x, y, r, fill, stroke, lw = 2) {
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = fill;
-        ctx.fill();
-        if (stroke) {
-            ctx.lineWidth = lw;
-            ctx.strokeStyle = stroke;
-            ctx.stroke();
+            push(c - 1, x > 0);
+            push(c + 1, x < W - 1);
+            push(c - W, c >= W);
+            push(c + W, c < W * (H - 1));
         }
     }
 
-    /** Illustrated top-down factory sprites with shading and industrial lighting. */
-    buildTextures() {
-        const T = {};
-
-        T.player = this.makeTex((ctx, s) => {
-            const c = s / 2;
-            ctx.save();
-            ctx.translate(c, c);
-
-            // backpack
-            ctx.fillStyle = '#1a3358';
-            ctx.beginPath();
-            ctx.roundRect(-16, -7, 12, 14, 3);
-            ctx.fill();
-            ctx.fillStyle = '#c9a227';
-            ctx.fillRect(-15, -1, 10, 2);
-
-            // shoulders / overalls
-            const body = ctx.createRadialGradient(-4, -3, 4, 0, 2, 20);
-            body.addColorStop(0, '#4aa0ff');
-            body.addColorStop(0.55, '#2468c8');
-            body.addColorStop(1, '#123a78');
-            ctx.fillStyle = body;
-            ctx.beginPath();
-            ctx.ellipse(0, 2, 16, 13, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.lineWidth = 2.4;
-            ctx.strokeStyle = '#0b1c38';
-            ctx.stroke();
-
-            // gloves
-            this.paintCircle(ctx, -8, 11, 4.2, '#c47a3a', '#3a2010', 1.5);
-            this.paintCircle(ctx, 10, 3, 4.4, '#c47a3a', '#3a2010', 1.5);
-
-            // hard hat
-            const hat = ctx.createRadialGradient(-3, -10, 2, 0, -8, 13);
-            hat.addColorStop(0, '#ffe08a');
-            hat.addColorStop(0.45, '#ffb020');
-            hat.addColorStop(1, '#d06800');
-            ctx.fillStyle = hat;
-            ctx.beginPath();
-            ctx.arc(0, -8, 12, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.lineWidth = 2.2;
-            ctx.strokeStyle = '#5a2a00';
-            ctx.stroke();
-            ctx.fillStyle = '#fff3c0';
-            ctx.beginPath();
-            ctx.ellipse(-3, -13, 5, 2.2, -0.4, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#8a3a00';
-            ctx.fillRect(-1.2, -18, 2.4, 5);
-
-            // visor / face looking right
-            ctx.fillStyle = '#e8b890';
-            ctx.beginPath();
-            ctx.ellipse(6, -6, 4.5, 3.4, 0.2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#1a1020';
-            ctx.fillRect(7.2, -7.2, 2.2, 2.2);
-
-            // rivet gun
-            ctx.fillStyle = '#2a2e34';
-            ctx.beginPath();
-            ctx.roundRect(12, -1, 22, 7, 2);
-            ctx.fill();
-            ctx.fillStyle = '#ffcc44';
-            ctx.fillRect(14, 1, 12, 3);
-            ctx.fillStyle = '#9aa4b0';
-            ctx.fillRect(32, -2, 6, 9);
-            ctx.fillStyle = '#fff4c0';
-            ctx.fillRect(37, 0.5, 4, 4);
-            ctx.fillStyle = '#ff7a18';
-            ctx.beginPath();
-            ctx.arc(40.5, 2.5, 2.2, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.restore();
-        }, 96);
-
-        T.goon = this.makeTex((ctx, s) => {
-            const c = s / 2;
-            ctx.save();
-            ctx.translate(c, c);
-            const coat = ctx.createRadialGradient(-4, -2, 3, 0, 0, 18);
-            coat.addColorStop(0, '#3d6ec8');
-            coat.addColorStop(1, '#10284f');
-            ctx.fillStyle = coat;
-            ctx.beginPath();
-            ctx.ellipse(0, 2, 15, 13, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#071428';
-            ctx.lineWidth = 2.2;
-            ctx.stroke();
-            ctx.fillStyle = '#d4a24a';
-            ctx.fillRect(-1, -2, 2.2, 12);
-            this.paintCircle(ctx, 0, -1, 2.2, '#ffd76a', '#6a4a10', 1);
-
-            // top hat
-            ctx.fillStyle = '#0c0c10';
-            ctx.beginPath();
-            ctx.ellipse(0, -8, 13, 5, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#1a1a22';
-            ctx.beginPath();
-            ctx.ellipse(1, -12, 8, 8, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#c9a227';
-            ctx.fillRect(-7, -9, 14, 2);
-
-            ctx.fillStyle = '#e8b890';
-            ctx.beginPath();
-            ctx.ellipse(7, -3, 4, 3.2, 0.2, 0, Math.PI * 2);
-            ctx.fill();
-            this.paintCircle(ctx, 9, -3.2, 2.4, '#ffd700', '#5a3a00', 1);
-            ctx.fillStyle = '#111';
-            ctx.fillRect(9.4, -4, 1.4, 1.6);
-            ctx.restore();
-        }, 72);
-
-        T.bagger = this.makeTex((ctx, s) => {
-            const c = s / 2;
-            ctx.save();
-            ctx.translate(c, c);
-            const coat = ctx.createRadialGradient(-3, 0, 3, 0, 2, 17);
-            coat.addColorStop(0, '#b05ae0');
-            coat.addColorStop(1, '#4a1870');
-            ctx.fillStyle = coat;
-            ctx.beginPath();
-            ctx.ellipse(-2, 2, 14, 13, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#240838';
-            ctx.lineWidth = 2.2;
-            ctx.stroke();
-            ctx.fillStyle = '#e8b890';
-            ctx.beginPath();
-            ctx.ellipse(5, -6, 5, 4, 0.3, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#2a1040';
-            ctx.fillRect(6, -7, 2, 2);
-
-            const sack = ctx.createRadialGradient(12, 2, 2, 14, 4, 13);
-            sack.addColorStop(0, '#fff1a0');
-            sack.addColorStop(0.5, '#f0c020');
-            sack.addColorStop(1, '#b8860b');
-            ctx.fillStyle = sack;
-            ctx.beginPath();
-            ctx.ellipse(14, 4, 11, 12, 0.15, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#6a4a08';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            ctx.fillStyle = '#6a3a00';
-            ctx.font = 'bold 12px Courier New';
-            ctx.textAlign = 'center';
-            ctx.fillText('$', 14, 8);
-            ctx.restore();
-        }, 76);
-
-        T.bruiser = this.makeTex((ctx, s) => {
-            const c = s / 2;
-            ctx.save();
-            ctx.translate(c, c);
-            ctx.fillStyle = '#8a2020';
-            for (let i = 0; i < 8; i++) {
-                const a = (i / 8) * Math.PI * 2;
-                ctx.beginPath();
-                ctx.moveTo(Math.cos(a) * 16, Math.sin(a) * 16);
-                ctx.lineTo(Math.cos(a - 0.18) * 24, Math.sin(a - 0.18) * 24);
-                ctx.lineTo(Math.cos(a + 0.18) * 24, Math.sin(a + 0.18) * 24);
-                ctx.closePath();
-                ctx.fill();
+    /** Unit direction an enemy should walk to reach the player. */
+    headingFor(e) {
+        const dx = this.player.x - e.x;
+        const dy = this.player.y - e.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const direct = { x: dx / d, y: dy / d };
+        if (e.type === 'drone' || d < 60) return direct;
+        if (!this.segmentHitsObstacle(e.x, e.y, this.player.x, this.player.y) && !this.crossesMolten(e.x, e.y, this.player.x, this.player.y)) return direct;
+        const W = this.gridW;
+        const c = this.cellOf(e.x, e.y);
+        const cx = c % W;
+        const cy = Math.floor(c / W);
+        let best = this.flow[c] < 0 ? 32000 : this.flow[c];
+        let to = null;
+        for (let oy = -1; oy <= 1; oy++) {
+            for (let ox = -1; ox <= 1; ox++) {
+                const nx = cx + ox;
+                const ny = cy + oy;
+                if ((!ox && !oy) || nx < 0 || ny < 0 || nx >= W || ny >= this.gridH) continue;
+                const f = this.flow[ny * W + nx];
+                if (f < 0) continue;
+                if (ox && oy && (this.blocked[cy * W + nx] || this.blocked[ny * W + cx])) continue;
+                const cost = f + (ox && oy ? 0.4 : 0);
+                if (cost < best) {
+                    best = cost;
+                    to = [nx, ny];
+                }
             }
-            const armor = ctx.createRadialGradient(-6, -6, 4, 0, 0, 22);
-            armor.addColorStop(0, '#ff7a6a');
-            armor.addColorStop(0.55, '#c03030');
-            armor.addColorStop(1, '#5a1010');
-            ctx.fillStyle = armor;
-            ctx.beginPath();
-            ctx.ellipse(0, 0, 20, 18, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#2a0808';
-            ctx.lineWidth = 2.6;
-            ctx.stroke();
-            ctx.fillStyle = '#ffd24a';
-            ctx.beginPath();
-            ctx.roundRect(-10, -5, 20, 8, 2);
-            ctx.fill();
-            ctx.fillStyle = '#111';
-            ctx.fillRect(-7, -3, 4, 4);
-            ctx.fillRect(3, -3, 4, 4);
-            this.paintRivet(ctx, -12, 8, 2);
-            this.paintRivet(ctx, 12, 8, 2);
-            ctx.restore();
-        }, 84);
+        }
+        if (!to) return direct;
+        const S = RIVET_RAGE.cell;
+        const tx = (to[0] + 0.5) * S - e.x;
+        const ty = (to[1] + 0.5) * S - e.y;
+        const l = Math.hypot(tx, ty) || 1;
+        return { x: tx / l, y: ty / l };
+    }
 
-        T.drone = this.makeTex((ctx, s) => {
-            const c = s / 2;
-            ctx.save();
-            ctx.translate(c, c);
-            ctx.strokeStyle = '#1a4a32';
-            ctx.lineWidth = 3;
-            [[-16, -16], [16, -16], [-16, 16], [16, 16]].forEach(([x, y]) => {
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.lineTo(x, y);
-                ctx.stroke();
-                const rotor = ctx.createRadialGradient(x, y, 1, x, y, 9);
-                rotor.addColorStop(0, '#d8ffe8');
-                rotor.addColorStop(0.4, '#66ff99');
-                rotor.addColorStop(1, '#14663a');
-                ctx.fillStyle = rotor;
-                ctx.beginPath();
-                ctx.arc(x, y, 8, 0, Math.PI * 2);
-                ctx.fill();
+    crossesMolten(x0, y0, x1, y1) {
+        return (this.map.molten || []).some((m) => this.lineRect(x0, y0, x1, y1, m.x, m.y, m.w, m.h));
+    }
+
+    /** A free spot just outside the view, so nobody pops into existence on screen. */
+    spawnPoint() {
+        const p = this.player;
+        for (let i = 0; i < 60; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const d = 520 + Math.random() * 180 + i * 6;
+            const x = p.x + Math.cos(a) * d;
+            const y = p.y + Math.sin(a) * d * 0.85;
+            if (!this.inside(x, y, 40)) continue;
+            if (Math.abs(x - p.x) < 520 && y - p.y > -500 && y - p.y < 360) continue;
+            const c = this.cellOf(x, y);
+            if (!this.blocked[c] && this.flow[c] >= 0) return { x, y };
+        }
+        const [x, y] = this.map.lift;
+        return { x, y };
+    }
+
+    updateSector(deltaTime) {
+        const p = this.player;
+        const dt = deltaTime / 16.67;
+        this.flowTimer -= deltaTime;
+        if (this.flowTimer <= 0) {
+            this.flowTimer = 240;
+            this.updateFlow();
+        }
+
+        for (const b of this.map.belts || []) {
+            const carry = (e) => {
+                if (e.type !== 'drone' && this.inRect(e.x, e.y, b)) this.moveCircle(e, b.vx * dt, b.vy * dt);
+            };
+            carry(p);
+            this.enemies.forEach(carry);
+        }
+
+        p.burnCd = Math.max(0, (p.burnCd || 0) - deltaTime);
+        for (const m of this.map.molten || []) {
+            if (this.inRect(p.x, p.y, m) && p.dashMs <= 0) this.hurtPlayer(1);
+            for (const e of this.enemies) {
+                if (e.type === 'drone' || !this.inRect(e.x, e.y, m)) continue;
+                e.burnCd = (e.burnCd || 0) - deltaTime;
+                if (e.burnCd <= 0) {
+                    e.burnCd = 260;
+                    this.damageEnemy(e, 12);
+                }
+            }
+        }
+
+        for (const v of this.vents) {
+            const t = (this.surviveMs + v.phase) % 4200;
+            v.warn = t > 2300 && t <= 3000;
+            v.on = t > 3000;
+            if (!v.on) continue;
+            if (Math.hypot(p.x - v.x, p.y - v.y) < v.r && p.dashMs <= 0) this.hurtPlayer(1);
+            for (const e of this.enemies) {
+                if (Math.hypot(e.x - v.x, e.y - v.y) < v.r) {
+                    e.burnCd = (e.burnCd || 0) - deltaTime;
+                    if (e.burnCd <= 0) {
+                        e.burnCd = 300;
+                        this.damageEnemy(e, 9);
+                    }
+                }
+            }
+        }
+
+        for (let i = this.caches.length - 1; i >= 0; i--) {
+            const c = this.caches[i];
+            if (Math.hypot(p.x - c.x, p.y - c.y) > c.radius + p.radius) continue;
+            this.caches.splice(i, 1);
+            this.pickups.push({ x: c.x, y: c.y, type: 'hp', life: 20000, radius: 8 });
+            for (let k = 0; k < 5; k++) {
+                const a = (k / 5) * Math.PI * 2;
+                this.pickups.push({ x: c.x + Math.cos(a) * 34, y: c.y + Math.sin(a) * 34, type: 'xp', value: 5, life: 20000, radius: 7 });
+            }
+            this.blast(c.x, c.y, 0xd9a050, 12);
+        }
+
+        if (this.liftOpen && Math.hypot(p.x - this.map.lift[0], p.y - this.map.lift[1]) < 46) {
+            this.score += 250;
+            p.hp = Math.min(p.maxHp, p.hp + 1);
+            this.enterSector(this.sector + 1);
+            if (typeof audioManager !== 'undefined') audioManager.playGameSfx('rivet-rage', 'levelup');
+        }
+    }
+
+    blast(x, y, color, count) {
+        this.particles.push({ x, y, vx: 0, vy: 0, life: 320, maxLife: 320, kind: 'ring', color, scale: 0.6 });
+        for (let i = 0; i < count; i++) {
+            if (this.particles.length >= RIVET_RAGE.maxParticles) this.particles.shift();
+            const a = Math.random() * Math.PI * 2;
+            const v = 1.5 + Math.random() * 4;
+            this.particles.push({
+                x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 300 + Math.random() * 300, maxLife: 600,
+                kind: i % 3 ? 'spark' : 'debris', color, scale: 1 + Math.random()
             });
-            const hull = ctx.createRadialGradient(-3, -3, 2, 0, 0, 13);
-            hull.addColorStop(0, '#7dffb0');
-            hull.addColorStop(1, '#145c38');
-            ctx.fillStyle = hull;
-            ctx.beginPath();
-            ctx.arc(0, 0, 12, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#062818';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            this.paintCircle(ctx, 0, 0, 4.5, '#eafff2', '#0a3020', 1.4);
-            ctx.fillStyle = '#ff3344';
-            ctx.beginPath();
-            ctx.arc(3, 0, 1.6, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        }, 72);
-
-        T.bolt = this.makeTex((ctx, s) => {
-            const g = ctx.createLinearGradient(0, 0, s, 0);
-            g.addColorStop(0, '#ff7a10');
-            g.addColorStop(0.6, '#ffd27a');
-            g.addColorStop(1, '#fff6d0');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.roundRect(1, 4, s - 2, s - 8, 3);
-            ctx.fill();
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(s - 6, s / 2 - 1.5, 4, 3);
-        }, 18);
-
-        T.spike = this.makeTex((ctx, s) => {
-            const g = ctx.createLinearGradient(0, 0, s, 0);
-            g.addColorStop(0, '#2a88aa');
-            g.addColorStop(1, '#d8fbff');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.moveTo(1, s / 2);
-            ctx.lineTo(s - 8, 4);
-            ctx.lineTo(s - 1, s / 2);
-            ctx.lineTo(s - 8, s - 4);
-            ctx.closePath();
-            ctx.fill();
-        }, 22);
-
-        T.nail = this.makeTex((ctx, s) => {
-            ctx.fillStyle = '#e8c050';
-            ctx.beginPath();
-            ctx.roundRect(1, 5, s - 8, 4, 1);
-            ctx.fill();
-            ctx.fillStyle = '#fff4c8';
-            ctx.beginPath();
-            ctx.moveTo(s - 8, 3);
-            ctx.lineTo(s - 1, s / 2);
-            ctx.lineTo(s - 8, s - 3);
-            ctx.closePath();
-            ctx.fill();
-        }, 16);
-
-        T.saw = this.makeTex((ctx, s) => {
-            const c = s / 2;
-            ctx.save();
-            ctx.translate(c, c);
-            ctx.fillStyle = '#c8ccd4';
-            for (let i = 0; i < 10; i++) {
-                const a = (i / 10) * Math.PI * 2;
-                ctx.beginPath();
-                ctx.moveTo(Math.cos(a) * 8, Math.sin(a) * 8);
-                ctx.lineTo(Math.cos(a - 0.16) * 15, Math.sin(a - 0.16) * 15);
-                ctx.lineTo(Math.cos(a + 0.16) * 15, Math.sin(a + 0.16) * 15);
-                ctx.closePath();
-                ctx.fill();
-            }
-            const disc = ctx.createRadialGradient(-3, -3, 2, 0, 0, 10);
-            disc.addColorStop(0, '#f4f6fa');
-            disc.addColorStop(1, '#6a7080');
-            ctx.fillStyle = disc;
-            ctx.beginPath();
-            ctx.arc(0, 0, 9, 0, Math.PI * 2);
-            ctx.fill();
-            this.paintCircle(ctx, 0, 0, 3, '#333840', '#111', 1);
-            ctx.restore();
-        }, 36);
-
-        T.bagShot = this.makeTex((ctx, s) => {
-            const g = ctx.createRadialGradient(s * 0.35, s * 0.3, 1, s / 2, s / 2, s / 2);
-            g.addColorStop(0, '#fff3b0');
-            g.addColorStop(1, '#d4a010');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(s / 2, s / 2, s / 2 - 1, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#5a2a00';
-            ctx.font = 'bold 10px Courier New';
-            ctx.textAlign = 'center';
-            ctx.fillText('$', s / 2, s / 2 + 3);
-        }, 18);
-
-        T.hp = this.makeTex((ctx, s) => {
-            ctx.fillStyle = '#ff335f';
-            ctx.beginPath();
-            ctx.roundRect(2, 2, s - 4, s - 4, 4);
-            ctx.fill();
-            ctx.strokeStyle = '#6a1020';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(s / 2 - 2, 5, 4, s - 10);
-            ctx.fillRect(5, s / 2 - 2, s - 10, 4);
-        }, 24);
-
-        T.xpGem = this.makeTex((ctx, s) => {
-            ctx.fillStyle = '#1adf78';
-            ctx.beginPath();
-            ctx.moveTo(s / 2, 1);
-            ctx.lineTo(s - 2, s / 2);
-            ctx.lineTo(s / 2, s - 1);
-            ctx.lineTo(2, s / 2);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#b6ffd6';
-            ctx.beginPath();
-            ctx.moveTo(s / 2, 4);
-            ctx.lineTo(s / 2 + 4, s / 2);
-            ctx.lineTo(s / 2, s / 2);
-            ctx.closePath();
-            ctx.fill();
-        }, 20);
-
-        T.wrench = this.makeTex((ctx, s) => {
-            ctx.strokeStyle = '#d0d6e2';
-            ctx.lineWidth = 5;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(6, s / 2);
-            ctx.lineTo(s - 8, s / 2);
-            ctx.stroke();
-            ctx.fillStyle = '#ffb033';
-            ctx.beginPath();
-            ctx.arc(s - 7, s / 2, 6, 0.4, Math.PI * 1.6);
-            ctx.lineTo(s - 7, s / 2);
-            ctx.fill();
-            this.paintCircle(ctx, 7, s / 2, 4.5, '#e8edf5', '#4a5060', 1.5);
-        }, 26);
-
-        T.spark = this.makeTex((ctx) => {
-            const g = ctx.createRadialGradient(5, 5, 0, 5, 5, 5);
-            g.addColorStop(0, '#ffffff');
-            g.addColorStop(0.35, '#ffe08a');
-            g.addColorStop(1, 'rgba(255,120,20,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, 10, 10);
-        }, 10);
-
-        T.debris = this.makeTex((ctx, s) => {
-            ctx.fillStyle = '#c8b090';
-            ctx.beginPath();
-            ctx.moveTo(1, 3);
-            ctx.lineTo(s - 2, 1);
-            ctx.lineTo(s - 1, s - 3);
-            ctx.lineTo(2, s - 1);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#ff9a3a';
-            ctx.fillRect(2, 2, 3, 2);
-        }, 12);
-
-        T.ring = this.makeTex((ctx, s) => {
-            ctx.strokeStyle = 'rgba(255,220,140,0.95)';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(s / 2, s / 2, s / 2 - 4, 0, Math.PI * 2);
-            ctx.stroke();
-        }, 36);
-
-        T.shadow = this.makeTex((ctx, s) => {
-            const g = ctx.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s / 2);
-            g.addColorStop(0, 'rgba(0,0,0,0.45)');
-            g.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, s, s);
-        }, 48);
-
-        T.crate = this.makeTex((ctx, s) => {
-            const wood = ctx.createLinearGradient(0, 0, s, s);
-            wood.addColorStop(0, '#c4843a');
-            wood.addColorStop(0.5, '#8a5420');
-            wood.addColorStop(1, '#5a3412');
-            ctx.fillStyle = wood;
-            ctx.fillRect(0, 0, s, s);
-            ctx.strokeStyle = '#3a200c';
-            ctx.lineWidth = 3;
-            ctx.strokeRect(2, 2, s - 4, s - 4);
-            ctx.strokeStyle = 'rgba(40,20,8,0.45)';
-            ctx.lineWidth = 2;
-            for (let y = 12; y < s - 8; y += 12) {
-                ctx.beginPath();
-                ctx.moveTo(6, y);
-                ctx.lineTo(s - 6, y);
-                ctx.stroke();
-            }
-            ctx.fillStyle = '#d4a24a';
-            ctx.fillRect(0, 0, s, 8);
-            ctx.fillRect(0, s - 8, s, 8);
-            ctx.fillRect(0, 0, 8, s);
-            ctx.fillRect(s - 8, 0, 8, s);
-            [[10, 10], [s - 10, 10], [10, s - 10], [s - 10, s - 10]].forEach(([x, y]) => this.paintRivet(ctx, x, y, 2.4));
-            ctx.fillStyle = 'rgba(255,220,140,0.18)';
-            ctx.fillRect(8, 8, s - 16, 6);
-        }, 72);
-
-        T.pillar = this.makeTex((ctx, s) => {
-            ctx.clearRect(0, 0, s, s);
-            const steel = ctx.createLinearGradient(0, 0, s, 0);
-            steel.addColorStop(0, '#4a4334');
-            steel.addColorStop(0.28, '#b0a078');
-            steel.addColorStop(0.5, '#efe0b0');
-            steel.addColorStop(0.72, '#8a7a58');
-            steel.addColorStop(1, '#3a3224');
-            ctx.fillStyle = steel;
-            ctx.fillRect(18, 8, s - 36, s - 16);
-            ctx.fillStyle = '#e0b020';
-            ctx.fillRect(6, 4, s - 12, 14);
-            ctx.fillRect(6, s - 18, s - 12, 14);
-            ctx.fillStyle = '#2a2418';
-            ctx.fillRect(6, 4, s - 12, 3);
-            ctx.fillRect(6, s - 7, s - 12, 3);
-            [[14, 11], [s - 14, 11], [14, s - 11], [s - 14, s - 11]].forEach(([x, y]) => this.paintRivet(ctx, x, y, 2.3));
-            ctx.strokeStyle = 'rgba(20,16,8,0.4)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(s / 2, 20);
-            ctx.lineTo(s / 2, s - 20);
-            ctx.stroke();
-        }, 72);
-
-        T.pipe = this.makeTex((ctx, s) => {
-            const metal = ctx.createLinearGradient(0, 0, 0, s);
-            metal.addColorStop(0, '#d0d8e4');
-            metal.addColorStop(0.35, '#7a8a9c');
-            metal.addColorStop(0.7, '#3a4654');
-            metal.addColorStop(1, '#8aa0b4');
-            ctx.fillStyle = metal;
-            ctx.fillRect(0, 0, s, s);
-            ctx.fillStyle = '#2a323c';
-            ctx.fillRect(0, 0, s, 8);
-            ctx.fillRect(0, s - 8, s, 8);
-            ctx.fillStyle = '#c9d4e0';
-            for (let x = 8; x < s - 6; x += 14) this.paintRivet(ctx, x, 4, 1.8);
-            ctx.fillStyle = 'rgba(255,255,255,0.22)';
-            ctx.fillRect(4, 12, s - 8, 5);
-        }, 72);
-
-        this.textures = T;
-    }
-
-    ensureScene() {
-        if (this.scene || this.isPreview || !this.graphics?.isInitialized) return;
-        this.buildTextures();
-
-        const bg = this.graphics.getLayer('background');
-        const fg = this.graphics.getLayer('foreground');
-        const ui = this.graphics.getLayer('ui');
-        bg.removeChildren();
-        fg.removeChildren();
-        ui.removeChildren();
-
-        const arena = new PIXI.Container();
-        this.drawStaticArena(arena);
-        bg.addChild(arena);
-
-        const entities = new PIXI.Container();
-        fg.addChild(entities);
-
-        const fx = new PIXI.Graphics();
-        entities.addChild(fx);
-
-        const playerShadow = new PIXI.Sprite(this.textures.shadow);
-        playerShadow.anchor.set(0.5);
-        playerShadow.scale.set(1.35, 0.7);
-        entities.addChild(playerShadow);
-
-        const playerSprite = new PIXI.Sprite(this.textures.player);
-        playerSprite.anchor.set(0.5);
-        playerSprite.scale.set(0.92);
-        entities.addChild(playerSprite);
-
-        const pools = {
-            shadows: [],
-            enemies: [],
-            projectiles: [],
-            enemyBullets: [],
-            pickups: [],
-            orbs: [],
-            particles: [],
-            zones: []
-        };
-
-        const hud = new PIXI.Container();
-        ui.addChild(hud);
-        const hudPlate = new PIXI.Graphics();
-        hudPlate.beginFill(0x120c08, 0.72);
-        hudPlate.drawRect(0, 0, this.width, 42);
-        hudPlate.endFill();
-        hudPlate.beginFill(0x000000, 0.45);
-        hudPlate.drawRect(0, this.height - 28, this.width, 28);
-        hudPlate.endFill();
-        hud.addChild(hudPlate);
-        const xpBg = new PIXI.Graphics();
-        xpBg.beginFill(0x2a2014, 0.95);
-        xpBg.lineStyle(2, 0xc9a227, 0.9);
-        xpBg.drawRoundedRect(18, 7, this.width - 36, 12, 4);
-        xpBg.endFill();
-        hud.addChild(xpBg);
-        const xpFill = new PIXI.Graphics();
-        hud.addChild(xpFill);
-        const infoText = new PIXI.Text('', new PIXI.TextStyle({
-            fontFamily: 'Courier New', fontSize: 13, fill: 0xffe8c0,
-            dropShadow: true, dropShadowColor: '#000000', dropShadowDistance: 1
-        }));
-        infoText.x = 20;
-        infoText.y = 22;
-        hud.addChild(infoText);
-        const wpnText = new PIXI.Text('', new PIXI.TextStyle({
-            fontFamily: 'Courier New', fontSize: 11, fill: 0xffd27a
-        }));
-        wpnText.x = 20;
-        wpnText.y = this.height - 20;
-        hud.addChild(wpnText);
-
-        const bannerText = new PIXI.Text('', new PIXI.TextStyle({
-            fontFamily: 'Courier New', fontSize: 22, fill: 0xffe066, fontWeight: 'bold',
-            dropShadow: true, dropShadowColor: '#000000', dropShadowDistance: 2
-        }));
-        bannerText.anchor.set(0.5);
-        bannerText.x = this.width / 2;
-        bannerText.y = 70;
-        bannerText.visible = false;
-        hud.addChild(bannerText);
-
-        const overlay = new PIXI.Container();
-        overlay.visible = false;
-        ui.addChild(overlay);
-
-        this.scene = {
-            arena, entities, fx, playerSprite, playerShadow, pools,
-            hud, xpFill, infoText, wpnText, bannerText, overlay,
-            lastHudKey: ''
-        };
-    }
-
-    hexColor(value) {
-        return `#${(value >>> 0).toString(16).padStart(6, '0')}`;
-    }
-
-    bakeArenaFloor(layout) {
-        const c = document.createElement('canvas');
-        c.width = this.width;
-        c.height = this.height;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = this.hexColor(layout.floorB);
-        ctx.fillRect(0, 0, this.width, this.height);
-
-        const plate = 40;
-        for (let y = 0; y < this.height; y += plate) {
-            for (let x = 0; x < this.width; x += plate) {
-                const shade = ((x / plate) + (y / plate) * 3) % 5;
-                ctx.fillStyle = shade < 2 ? this.hexColor(layout.floorA) : this.hexColor(layout.floorB);
-                ctx.fillRect(x + 1, y + 1, plate - 2, plate - 2);
-                ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-                ctx.lineWidth = 1;
-                ctx.strokeRect(x + 1.5, y + 1.5, plate - 3, plate - 3);
-                ctx.fillStyle = 'rgba(255,236,190,0.14)';
-                ctx.fillRect(x + 3, y + 3, plate - 6, 3);
-                ctx.fillStyle = 'rgba(0,0,0,0.18)';
-                ctx.fillRect(x + 3, y + plate - 6, plate - 6, 3);
-                this.paintRivet(ctx, x + 8, y + 8, 1.7);
-                this.paintRivet(ctx, x + plate - 8, y + 8, 1.7);
-                this.paintRivet(ctx, x + 8, y + plate - 8, 1.7);
-                this.paintRivet(ctx, x + plate - 8, y + plate - 8, 1.7);
-                if ((x * 13 + y * 7) % 97 === 0) {
-                    ctx.fillStyle = 'rgba(140, 60, 20, 0.28)';
-                    ctx.beginPath();
-                    ctx.ellipse(x + 20, y + 22, 10, 5, 0.4, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-                if ((x + y * 2) % 120 === 0) {
-                    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-                    ctx.lineWidth = 1;
-                    ctx.beginPath();
-                    ctx.moveTo(x + 6, y + 28);
-                    ctx.lineTo(x + 30, y + 18);
-                    ctx.stroke();
-                }
-            }
-        }
-
-        const edge = this.hexColor(layout.edge);
-        for (let x = 0; x < this.width; x += 18) {
-            ctx.fillStyle = (x / 18) % 2 === 0 ? edge : '#14100c';
-            ctx.fillRect(x, 0, 18, 12);
-            ctx.fillRect(x, this.height - 12, 18, 12);
-        }
-        for (let y = 12; y < this.height - 12; y += 18) {
-            ctx.fillStyle = (y / 18) % 2 === 0 ? edge : '#14100c';
-            ctx.fillRect(0, y, 12, 18);
-            ctx.fillRect(this.width - 12, y, 12, 18);
-        }
-
-        ctx.strokeStyle = edge;
-        ctx.globalAlpha = 0.35;
-        ctx.lineWidth = 3;
-        if (layout.id === 'lanes' || layout.id === 'corridor') {
-            ctx.setLineDash([10, 12]);
-            for (let x = 160; x < this.width; x += 160) {
-                ctx.beginPath();
-                ctx.moveTo(x, 24);
-                ctx.lineTo(x, this.height - 24);
-                ctx.stroke();
-            }
-            ctx.setLineDash([]);
-        } else if (layout.id === 'cross') {
-            ctx.fillStyle = edge;
-            ctx.globalAlpha = 0.18;
-            ctx.fillRect(this.width / 2 - 10, 20, 20, this.height - 40);
-            ctx.fillRect(20, this.height / 2 - 10, this.width - 40, 20);
-        } else if (layout.id === 'ring') {
-            ctx.beginPath();
-            ctx.arc(this.width / 2, this.height / 2, 150, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(this.width / 2, this.height / 2, 210, 0, Math.PI * 2);
-            ctx.stroke();
-        } else if (layout.id === 'foundry') {
-            const heat = ctx.createRadialGradient(this.width / 2, this.height / 2, 40, this.width / 2, this.height / 2, 260);
-            heat.addColorStop(0, 'rgba(255,90,20,0.28)');
-            heat.addColorStop(1, 'rgba(255,40,0,0)');
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = heat;
-            ctx.fillRect(0, 0, this.width, this.height);
-        }
-        ctx.globalAlpha = 1;
-
-        const vignette = ctx.createRadialGradient(
-            this.width / 2, this.height / 2, this.height * 0.25,
-            this.width / 2, this.height / 2, this.height * 0.78
-        );
-        vignette.addColorStop(0, 'rgba(0,0,0,0)');
-        vignette.addColorStop(1, 'rgba(8,4,2,0.28)');
-        ctx.fillStyle = vignette;
-        ctx.fillRect(0, 0, this.width, this.height);
-
-        const tex = PIXI.Texture.from(c);
-        if (tex.baseTexture) tex.baseTexture.scaleMode = PIXI.SCALE_MODES.LINEAR;
-        else if (tex.source) tex.source.scaleMode = 'linear';
-        return tex;
-    }
-
-    drawStaticArena(container) {
-        const layout = RR_ARENAS[this.arenaIndex] || RR_ARENAS[0];
-        const floor = new PIXI.Sprite(this.bakeArenaFloor(layout));
-        container.addChild(floor);
-
-        for (const o of this.obstacles) {
-            const kind = o.kind || 'pillar';
-            const tex = this.textures[kind] || this.textures.pillar;
-            const sh = new PIXI.Sprite(this.textures.shadow);
-            sh.anchor.set(0.5);
-            sh.x = o.x + o.w / 2 + 6;
-            sh.y = o.y + o.h / 2 + 10;
-            sh.width = o.w * 1.15;
-            sh.height = o.h * 0.7;
-            container.addChild(sh);
-            const s = new PIXI.Sprite(tex);
-            s.x = o.x;
-            s.y = o.y;
-            s.width = o.w;
-            s.height = o.h;
-            container.addChild(s);
         }
     }
 
-    borrow(poolName, texture) {
-        const pool = this.scene.pools[poolName];
-        let spr = pool.find((s) => !s.visible);
-        if (!spr) {
-            spr = new PIXI.Sprite(texture);
-            spr.anchor.set(0.5);
-            this.scene.entities.addChild(spr);
-            pool.push(spr);
-        } else {
-            spr.texture = texture;
+    explodeBarrel(b) {
+        const i = this.barrels.indexOf(b);
+        if (i < 0) return;
+        this.barrels.splice(i, 1);
+        const R = 125;
+        this.blast(b.x, b.y, 0xff8a2a, 26);
+        this.blast(b.x, b.y, 0xffe07a, 10);
+        this.view?.flashLight(b.x, b.y);
+        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('rivet-rage', 'death');
+        for (const e of this.enemies) {
+            if (Math.hypot(e.x - b.x, e.y - b.y) < R + e.radius) this.damageEnemy(e, 90);
         }
-        spr.visible = true;
-        spr.alpha = 1;
-        spr.rotation = 0;
-        spr.tint = 0xffffff;
-        return spr;
-    }
-
-    hidePool(poolName) {
-        if (!this.scene) return;
-        for (const s of this.scene.pools[poolName]) s.visible = false;
+        if (Math.hypot(this.player.x - b.x, this.player.y - b.y) < 70) this.hurtPlayer(1);
+        this.barrels.filter((o) => Math.hypot(o.x - b.x, o.y - b.y) < R).forEach((o) => this.explodeBarrel(o));
     }
 
     // ── Lifecycle ───────────────────────────────────────────────────
@@ -1204,21 +541,15 @@ class RivetRageGame {
     async initGraphics() {
         try {
             await this.graphics.init();
-            if (!this.graphics?.isInitialized) {
-                this.gameLoop();
-                if (typeof this.onReady === 'function') this.onReady();
-                return;
-            }
-            this.nesEffects = this.graphics.getScreenEffects();
-            this.screenEffects = this.nesEffects;
-            this.ensureScene();
+            if (!this.graphics.isInitialized || this.isDestroyed) return;
+            this.screenEffects = this.graphics.getScreenEffects();
+            this.view = new RivetView(this);
             this.startGameLoop();
-            if (typeof this.graphics.start === 'function') this.graphics.start();
-            this.syncScene();
-            if (typeof this.onReady === 'function') this.onReady();
+            this.graphics.start();
+            this.view.sync(16);
         } catch (err) {
             console.error('Rivet Rage graphics init error:', err);
-            this.gameLoop();
+        } finally {
             if (typeof this.onReady === 'function') this.onReady();
         }
     }
@@ -1249,7 +580,6 @@ class RivetRageGame {
                 e.preventDefault();
                 if (this.gameState === 'menu' || this.gameState === 'gameOver') {
                     this.gameState = 'pickrun';
-                    this.overlayState = null;
                 } else if (this.gameState === 'pickrun') {
                     this.startGame(RR_RUNS[this.selectedRun]?.id || 'riveter');
                 } else if (this.gameState === 'playing') this.gameState = 'paused';
@@ -1260,7 +590,6 @@ class RivetRageGame {
             }
             if (e.code === 'KeyR') {
                 this.gameState = 'pickrun';
-                this.overlayState = null;
             }
             if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') &&
                 this.gameState === 'playing') {
@@ -1292,7 +621,6 @@ class RivetRageGame {
                     this.selectedRun = (this.selectedRun + 3) % RR_RUNS.length;
                 }
                 this.selectedRun = Math.max(0, Math.min(RR_RUNS.length - 1, this.selectedRun));
-                this.overlayState = null;
             }
         };
         this.keyupHandler = (e) => {
@@ -1300,67 +628,13 @@ class RivetRageGame {
             if (activeCanvas !== this.canvas) return;
             this.keys[e.code] = false;
         };
-        this.clickHandler = (e) => {
-            if (this.isPreview) return;
-            const rect = this.canvas.getBoundingClientRect();
-            const scaleX = this.width / rect.width;
-            const scaleY = this.height / rect.height;
-            const mx = (e.clientX - rect.left) * scaleX;
-            const my = (e.clientY - rect.top) * scaleY;
-            if (this.gameState === 'levelup') {
-                const cards = this.getCardRects();
-                for (let i = 0; i < cards.length; i++) {
-                    const r = cards[i];
-                    if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) {
-                        this.pickCard(i);
-                        break;
-                    }
-                }
-            } else if (this.gameState === 'pickrun') {
-                const cards = this.getRunRects();
-                for (let i = 0; i < cards.length; i++) {
-                    const r = cards[i];
-                    if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) {
-                        this.selectedRun = i;
-                        this.startGame(RR_RUNS[i].id);
-                        break;
-                    }
-                }
-            }
+        // Cards are HTML in the overlay; the canvas itself only starts the game
+        this.clickHandler = () => {
+            if (this.gameState === 'menu' || this.gameState === 'gameOver') this.gameState = 'pickrun';
         };
         document.addEventListener('keydown', this.keydownHandler);
         document.addEventListener('keyup', this.keyupHandler);
         this.canvas.addEventListener('click', this.clickHandler);
-    }
-
-    getCardRects() {
-        const w = 200;
-        const h = 168;
-        const gap = 24;
-        const total = 3 * w + 2 * gap;
-        const startX = (this.width - total) / 2;
-        const y = this.height / 2 - h / 2 + 10;
-        return [0, 1, 2].map((i) => ({ x: startX + i * (w + gap), y, w, h }));
-    }
-
-    getRunRects() {
-        const cols = 3;
-        const w = 200;
-        const h = 110;
-        const gapX = 16;
-        const gapY = 14;
-        const totalW = cols * w + (cols - 1) * gapX;
-        const startX = (this.width - totalW) / 2;
-        const startY = this.height / 2 - 100;
-        return RR_RUNS.map((_, i) => {
-            const col = i % cols;
-            const row = Math.floor(i / cols);
-            return {
-                x: startX + col * (w + gapX),
-                y: startY + row * (h + gapY),
-                w, h
-            };
-        });
     }
 
     startGame(runId = 'riveter') {
@@ -1373,8 +647,6 @@ class RivetRageGame {
         this.gameState = 'playing';
         this.spawnWaveBurst(2);
         this.spawnTimer = 1600;
-        this.hudDirty = true;
-        this.overlayState = null;
         if (typeof audioManager !== 'undefined') audioManager.playGameSfx('rivet-rage', 'start');
     }
 
@@ -1387,7 +659,6 @@ class RivetRageGame {
     addXp(amount) {
         this.xp += Math.ceil(amount * this.player.xpMult);
         this.tryLevelUp();
-        this.hudDirty = true;
     }
 
     tryLevelUp() {
@@ -1403,7 +674,6 @@ class RivetRageGame {
     openLevelUp() {
         this.levelUpCards = this.rollCards(3);
         this.gameState = 'levelup';
-        this.overlayState = null;
     }
 
     rollCards(n) {
@@ -1458,8 +728,6 @@ class RivetRageGame {
         }
         this.levelUpCards = [];
         this.gameState = 'playing';
-        this.overlayState = null;
-        this.hudDirty = true;
         this.tryLevelUp();
     }
 
@@ -1531,12 +799,10 @@ class RivetRageGame {
                 if (p.shieldCycle >= onMs) {
                     p.shieldActive = false;
                     p.shieldCycle = 0;
-                    this.hudDirty = true;
                 }
             } else if (p.shieldCycle >= offMs) {
                 p.shieldActive = true;
                 p.shieldCycle = 0;
-                this.hudDirty = true;
                 for (let i = 0; i < 10; i++) {
                     const a = (i / 10) * Math.PI * 2;
                     this.particles.push({
@@ -1591,7 +857,6 @@ class RivetRageGame {
                 if (p.overclockTimer >= period) {
                     p.overclockTimer = 0;
                     p.overclockActive = 1800 + p.powers.overclock * 400;
-                    this.hudDirty = true;
                 }
             }
         }
@@ -1684,13 +949,12 @@ class RivetRageGame {
             deltaTime = Math.min(currentTime - this.lastTime, 50);
             this.lastTime = currentTime;
             this.update(deltaTime);
-            this.syncScene();
             this.rafId = requestAnimationFrame((t) => this.gameLoop(t));
             return;
         }
         deltaTime = currentTime || 16.67;
         this.update(deltaTime);
-        this.syncScene();
+        this.view?.sync(deltaTime);
     }
 
     update(deltaTime) {
@@ -1704,9 +968,9 @@ class RivetRageGame {
             while (this.timeBonusAcc >= 1000) {
                 this.timeBonusAcc -= 1000;
                 this.score += RIVET_RAGE.timeBonusPerSec;
-                this.hudDirty = true;
             }
             this.updatePlayer(deltaTime);
+            this.updateSector(deltaTime);
             this.updatePowers(deltaTime);
             this.updateWeapons(deltaTime);
             this.updateProjectiles(deltaTime);
@@ -1720,9 +984,6 @@ class RivetRageGame {
         if (this.statsPanelCd <= 0) {
             this.statsPanelCd = 200;
             this.updateStatsPanel();
-        }
-        if (this.nesEffects && typeof this.nesEffects.update === 'function') {
-            this.nesEffects.update();
         }
     }
 
@@ -1762,9 +1023,7 @@ class RivetRageGame {
         this.resolveObstacles(ent);
         ent.y += dy;
         this.resolveObstacles(ent);
-        const pad = ent.radius + 4;
-        ent.x = Math.max(pad, Math.min(this.width - pad, ent.x));
-        ent.y = Math.max(pad + 28, Math.min(this.height - pad, ent.y));
+        this.keepInside(ent, ent.radius + 4);
     }
 
     resolveObstacles(ent) {
@@ -1812,7 +1071,7 @@ class RivetRageGame {
         let bestD = range;
         for (const e of this.enemies) {
             const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-            if (d < bestD) {
+            if (d < bestD && !this.segmentHitsObstacle(this.player.x, this.player.y, e.x, e.y)) {
                 bestD = d;
                 best = e;
             }
@@ -2012,8 +1271,8 @@ class RivetRageGame {
                 p.spin = (p.spin || 0) + 0.4 * dt;
                 // Bounce on walls / obstacles
                 let bounced = false;
-                if (nx < 12 || nx > this.width - 12) { p.vx *= -1; bounced = true; }
-                if (ny < 40 || ny > this.height - 12) { p.vy *= -1; bounced = true; }
+                if (!this.inside(nx, p.y, 12)) { p.vx *= -1; bounced = true; }
+                if (!this.inside(p.x, ny, 12)) { p.vy *= -1; bounced = true; }
                 if (this.segmentHitsObstacle(p.x, p.y, nx, ny)) {
                     p.vx *= -1; p.vy *= -1; bounced = true;
                 }
@@ -2029,8 +1288,8 @@ class RivetRageGame {
                 p.y += p.vy * dt;
             } else {
                 let bounced = false;
-                if (nx < 8 || nx > this.width - 8) { p.vx *= -1; bounced = true; }
-                if (ny < 36 || ny > this.height - 8) { p.vy *= -1; bounced = true; }
+                if (!this.inside(nx, p.y, 8)) { p.vx *= -1; bounced = true; }
+                if (!this.inside(p.x, ny, 8)) { p.vy *= -1; bounced = true; }
                 if (this.segmentHitsObstacle(p.x, p.y, nx, ny)) {
                     p.vx *= -1;
                     p.vy *= -1;
@@ -2052,8 +1311,14 @@ class RivetRageGame {
                 }
             }
             p.life -= deltaTime;
-            if (p.life <= 0 || p.x < -30 || p.x > this.width + 30 || p.y < -30 || p.y > this.height + 30) {
+            if (p.life <= 0) {
                 this.projectiles.splice(i, 1);
+                continue;
+            }
+            const barrel = this.barrels.find((b) => Math.hypot(b.x - p.x, b.y - p.y) < b.radius + p.radius);
+            if (barrel) {
+                this.projectiles.splice(i, 1);
+                this.explodeBarrel(barrel);
                 continue;
             }
             for (const e of this.enemies) {
@@ -2133,23 +1398,32 @@ class RivetRageGame {
             const dx = this.player.x - e.x;
             const dy = this.player.y - e.y;
             const dist = Math.hypot(dx, dy) || 1;
-            e.facing = Math.atan2(dy, dx);
+            const go = this.headingFor(e);
+            e.facing = Math.atan2(go.y, go.x);
+            // Far-off stragglers rejoin near the action
+            if (dist > 1150) Object.assign(e, this.spawnPoint());
 
-            if (e.type === 'bagger') {
+            if (e.type === 'bagger' || e.type === 'tycoon') {
                 e.shootCd = (e.shootCd || 0) - deltaTime;
-                if (dist > 160) {
-                    this.moveCircle(e, (dx / dist) * spd * dt, (dy / dist) * spd * dt);
-                } else if (e.shootCd <= 0) {
+                const sees = !this.segmentHitsObstacle(e.x, e.y, this.player.x, this.player.y);
+                const reach = e.type === 'tycoon' ? 330 : 230;
+                if (e.type === 'tycoon' || dist > 160 || !sees) {
+                    this.moveCircle(e, go.x * spd * dt, go.y * spd * dt);
+                }
+                if (e.shootCd <= 0 && sees && dist < reach) {
                     e.shootCd = e.shootInterval;
-                    const ang = Math.atan2(dy, dx);
-                    this.enemyBullets.push({
-                        x: e.x, y: e.y,
-                        vx: Math.cos(ang) * 3.2, vy: Math.sin(ang) * 3.2,
-                        radius: 5, life: 2500
+                    const fan = e.type === 'tycoon' ? [-0.5, -0.25, 0, 0.25, 0.5] : [0];
+                    fan.forEach((o) => {
+                        const ang = Math.atan2(dy, dx) + o;
+                        this.enemyBullets.push({
+                            x: e.x, y: e.y,
+                            vx: Math.cos(ang) * 3.2, vy: Math.sin(ang) * 3.2,
+                            radius: 5, life: 2500
+                        });
                     });
                 }
             } else {
-                this.moveCircle(e, (dx / dist) * spd * dt, (dy / dist) * spd * dt);
+                this.moveCircle(e, go.x * spd * dt, go.y * spd * dt);
             }
 
             e.thornHitCd = Math.max(0, (e.thornHitCd || 0) - deltaTime);
@@ -2159,7 +1433,7 @@ class RivetRageGame {
                     e.thornHitCd = 280;
                 }
                 if (this.player.invincibleMs <= 0) {
-                    this.hurtPlayer(e.type === 'bruiser' ? 2 : 1, e);
+                    this.hurtPlayer(e.type === 'bruiser' || e.type === 'tycoon' ? 2 : 1, e);
                 }
             }
         }
@@ -2180,7 +1454,6 @@ class RivetRageGame {
         this.kills++;
         this.score += e.score;
         this.addXp(e.xp);
-        this.hudDirty = true;
         this.spawnDeathBurst(e);
         if (this.player.powers.chainKill > 0 && !e._chained) {
             const radius = 70 + this.player.powers.chainKill * 18;
@@ -2199,9 +1472,12 @@ class RivetRageGame {
         }
         if (Math.random() < this.player.repairChance) {
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
-            this.hudDirty = true;
         }
-        if (Math.random() < 0.1) {
+        if (e.type === 'tycoon') {
+            for (let k = 0; k < 10; k++) {
+                this.pickups.push({ x: e.x + (Math.random() - 0.5) * 120, y: e.y + (Math.random() - 0.5) * 120, type: k < 2 ? 'hp' : 'xp', value: 8, life: 20000, radius: 8 });
+            }
+        } else if (Math.random() < 0.1) {
             this.pickups.push({ x: e.x, y: e.y, type: 'hp', life: 12000, radius: 8 });
         } else if (Math.random() < 0.07) {
             this.pickups.push({ x: e.x, y: e.y, type: 'xp', value: 8, life: 10000, radius: 7 });
@@ -2271,7 +1547,6 @@ class RivetRageGame {
         const dmg = Math.max(1, raw - this.player.armor);
         this.player.hp -= dmg;
         this.player.invincibleMs = RIVET_RAGE.iFrameMs;
-        this.hudDirty = true;
         if (this.screenEffects && typeof this.screenEffects.shake === 'function') {
             this.screenEffects.shake(6, 10);
         }
@@ -2280,7 +1555,6 @@ class RivetRageGame {
 
     gameOver() {
         this.gameState = 'gameOver';
-        this.overlayState = null;
         if (typeof audioManager !== 'undefined') audioManager.playGameSfx('rivet-rage', 'death');
         if (typeof highScoreManager !== 'undefined' && highScoreManager.checkHighScore('rivet-rage', this.score)) {
             highScoreManager.requestNameEntry('rivet-rage', this.score);
@@ -2288,37 +1562,17 @@ class RivetRageGame {
     }
 
     updateWaves(deltaTime) {
-        if (this.arenaBannerMs > 0) this.arenaBannerMs -= deltaTime;
-
-        // Warned sector shift — finish the swap after a short grace window
-        if (this.pendingArena != null) {
-            this.pendingArenaMs -= deltaTime;
-            if (this.player) {
-                this.player.invincibleMs = Math.max(this.player.invincibleMs, 200);
-            }
-            if (this.pendingArenaMs <= 0) {
-                const idx = this.pendingArena;
-                this.pendingArena = null;
-                this.applyArenaLayout(idx, true);
-            }
-        }
-
+        if (this.bannerMs > 0) this.bannerMs -= deltaTime;
         this.waveTimer += deltaTime;
         if (this.waveTimer >= RIVET_RAGE.waveDurationMs) {
             this.waveTimer = 0;
             this.wave++;
-            this.hudDirty = true;
-            const nextArena = this.arenaIndexForWave(this.wave);
-            if (nextArena !== this.arenaIndex && this.pendingArena == null) {
-                this.pendingArena = nextArena;
-                this.pendingArenaMs = 1600;
-                this.arenaBannerName = 'SECTOR SHIFT — CLEAR THE FLOOR';
-                this.arenaBannerMs = 1600;
-                if (this.player) {
-                    this.player.invincibleMs = Math.max(this.player.invincibleMs, 1600);
-                }
-                this.enemyBullets = [];
-                this.spawnTimer = Math.max(this.spawnTimer, 1600);
+            this.sectorWaves++;
+            if (this.sectorWaves >= RIVET_RAGE.wavesPerSector && !this.liftOpen) {
+                this.liftOpen = true;
+                const [x, y] = this.map.lift;
+                this.spawnEnemy('tycoon', { x, y: y + 60 });
+                this.announce('LIFT OPEN');
             }
         }
         this.spawnTimer -= deltaTime;
@@ -2380,17 +1634,10 @@ class RivetRageGame {
         };
     }
 
-    spawnEnemy(type) {
+    spawnEnemy(type, at = null) {
         const def = RR_ENEMIES[type];
         const scale = this.enemyScale(this.wave);
-        const edge = Math.floor(Math.random() * 4);
-        const m = 30;
-        let x; let y;
-        if (edge === 0) { x = Math.random() * this.width; y = -m; }
-        else if (edge === 1) { x = this.width + m; y = Math.random() * this.height; }
-        else if (edge === 2) { x = Math.random() * this.width; y = this.height + m; }
-        else { x = -m; y = Math.random() * this.height; }
-
+        const { x, y } = at || this.spawnPoint();
         this.enemies.push({
             type, x, y,
             radius: def.radius,
@@ -2426,7 +1673,6 @@ class RivetRageGame {
             if (dist < this.player.radius + p.radius) {
                 if (p.type === 'hp') this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
                 else if (p.type === 'xp') this.addXp(p.value || 5);
-                this.hudDirty = true;
                 if (typeof audioManager !== 'undefined') audioManager.playGameSfx('rivet-rage', 'pickup');
                 this.pickups.splice(i, 1);
             }
@@ -2470,419 +1716,6 @@ class RivetRageGame {
             this.railFlash.life -= deltaTime;
             if (this.railFlash.life <= 0) this.railFlash = null;
         }
-    }
-
-    // ── Scene sync (cheap) ──────────────────────────────────────────
-
-    syncScene() {
-        if (this.isPreview || !this.graphics?.isInitialized) return;
-        this.ensureScene();
-        if (!this.scene) return;
-
-        const playing = this.gameState === 'playing' || this.gameState === 'paused' || this.gameState === 'levelup';
-        this.scene.entities.visible = playing;
-
-        this.hidePool('shadows');
-        this.hidePool('enemies');
-        this.hidePool('projectiles');
-        this.hidePool('enemyBullets');
-        this.hidePool('pickups');
-        this.hidePool('orbs');
-        this.hidePool('particles');
-        this.hidePool('zones');
-
-        if (playing) {
-            for (const e of this.enemies) {
-                const sh = this.borrow('shadows', this.textures.shadow);
-                sh.x = e.x + 4;
-                sh.y = e.y + 10;
-                sh.scale.set(e.type === 'bruiser' ? 1.35 : 0.95, e.type === 'bruiser' ? 0.7 : 0.5);
-                sh.alpha = 0.85;
-            }
-
-            for (const p of this.pickups) {
-                const spr = this.borrow('pickups', p.type === 'hp' ? this.textures.hp : this.textures.xpGem);
-                spr.x = p.x;
-                spr.y = p.y;
-                spr.scale.set(1);
-                spr.alpha = 0.7 + Math.sin(performance.now() / 200) * 0.3;
-            }
-
-            for (const b of this.enemyBullets) {
-                const spr = this.borrow('enemyBullets', this.textures.bagShot);
-                spr.x = b.x;
-                spr.y = b.y;
-                spr.scale.set(1);
-            }
-
-            for (const e of this.enemies) {
-                const tex = this.textures[e.type] || this.textures.goon;
-                const spr = this.borrow('enemies', tex);
-                spr.x = e.x;
-                spr.y = e.y;
-                spr.tint = e.flash > 0 ? 0xffffff : (e.slowMs > 0 ? 0xcccc66 : 0xffffff);
-                spr.alpha = e.flash > 0 ? 1 : 1;
-                const sc = e.type === 'bruiser' ? 0.96 : e.type === 'drone' ? 0.9 : 0.86;
-                spr.scale.set(sc);
-                spr.rotation = e.type === 'drone' ? performance.now() / 220 : (e.facing || 0);
-            }
-
-            for (const p of this.projectiles) {
-                const tex = p.kind === 'spike' ? this.textures.spike
-                    : p.kind === 'nail' ? this.textures.nail
-                        : p.kind === 'saw' ? this.textures.saw
-                            : this.textures.bolt;
-                const spr = this.borrow('projectiles', tex);
-                spr.x = p.x;
-                spr.y = p.y;
-                spr.rotation = p.kind === 'saw' ? (p.spin || 0) : Math.atan2(p.vy, p.vx);
-                spr.scale.set(1.15);
-            }
-
-            for (const orb of this.orbs) {
-                if (orb.x == null) continue;
-                const spr = this.borrow('orbs', this.textures.wrench);
-                spr.x = orb.x;
-                spr.y = orb.y;
-                spr.rotation = orb.angle;
-            }
-
-            for (const p of this.particles) {
-                const tex = p.kind === 'ring' ? this.textures.ring
-                    : p.kind === 'debris' ? this.textures.debris
-                        : this.textures.spark;
-                const spr = this.borrow('particles', tex);
-                spr.x = p.x;
-                spr.y = p.y;
-                const lifePct = p.maxLife ? p.life / p.maxLife : Math.min(1, p.life / 200);
-                spr.alpha = Math.max(0, lifePct);
-                spr.tint = p.color != null ? p.color : 0xffaa33;
-                const sc = (p.scale || 1) * (p.kind === 'ring' ? 1 : 1);
-                spr.scale.set(sc);
-                spr.rotation = p.kind === 'debris' ? (p.life * 0.02) : 0;
-            }
-
-            // FX graphics (welder / rail / hammer / shield / HP bars)
-            const fx = this.scene.fx;
-            fx.clear();
-            if (this.player.powers.pulseShield > 0 && this.player.shieldActive) {
-                const pulse = 0.45 + Math.sin(performance.now() / 120) * 0.25;
-                fx.lineStyle(3, 0x66ddff, pulse);
-                fx.drawCircle(this.player.x, this.player.y, this.player.radius + 10);
-                fx.lineStyle(1, 0xaaffff, pulse * 0.6);
-                fx.drawCircle(this.player.x, this.player.y, this.player.radius + 14);
-            }
-            if (this.player.overclockActive > 0) {
-                fx.lineStyle(2, 0xff8844, 0.5 + Math.sin(performance.now() / 80) * 0.3);
-                fx.drawCircle(this.player.x, this.player.y, this.player.radius + 6);
-            }
-            if (this.welderFlash) {
-                fx.beginFill(0x66ddff, 0.3);
-                fx.moveTo(this.player.x, this.player.y);
-                fx.arc(
-                    this.player.x, this.player.y, this.welderFlash.range,
-                    this.welderFlash.angle - this.welderFlash.arc / 2,
-                    this.welderFlash.angle + this.welderFlash.arc / 2
-                );
-                fx.endFill();
-            }
-            if (this.railFlash) {
-                fx.lineStyle(3, 0xffee88, 0.85);
-                fx.moveTo(this.railFlash.x1, this.railFlash.y1);
-                fx.lineTo(this.railFlash.x2, this.railFlash.y2);
-            }
-            if (this.hammerFlash > 0) {
-                const hammer = this.weapons.find((w) => w.id === 'forgeHammer');
-                const r = hammer ? this.weaponStats(hammer).range : 70;
-                fx.lineStyle(2, 0xff8844, this.hammerFlash / 180);
-                fx.drawCircle(this.player.x, this.player.y, r);
-            }
-            for (const z of this.zones) {
-                fx.beginFill(0x665522, 0.22);
-                fx.drawCircle(z.x, z.y, z.radius);
-                fx.endFill();
-                fx.lineStyle(1, 0xaa8833, 0.4);
-                fx.drawCircle(z.x, z.y, z.radius);
-            }
-            for (const e of this.enemies) {
-                const pct = Math.max(0, e.hp / e.maxHp);
-                if (pct >= 0.999) continue;
-                const bw = 26;
-                const by = e.y - e.radius - 12;
-                fx.beginFill(0x000000, 0.75);
-                fx.drawRect(e.x - bw / 2, by, bw, 4);
-                fx.endFill();
-                fx.beginFill(pct > 0.35 ? 0x44dd66 : 0xff4444);
-                fx.drawRect(e.x - bw / 2, by, bw * pct, 4);
-                fx.endFill();
-            }
-
-            const flash = this.player.invincibleMs > 0 && Math.floor(this.player.invincibleMs / 60) % 2;
-            this.scene.playerSprite.visible = !flash;
-            this.scene.playerShadow.visible = !flash;
-            this.scene.playerSprite.x = this.player.x;
-            this.scene.playerSprite.y = this.player.y + (this.player.moving ? Math.sin(this.player.anim / 70) * 1.5 : 0);
-            this.scene.playerShadow.x = this.player.x + 3;
-            this.scene.playerShadow.y = this.player.y + 12;
-            this.scene.playerSprite.rotation = this.player.facing;
-            const walk = this.player.moving ? 1 + Math.abs(Math.sin(this.player.anim / 90)) * 0.06 : 1;
-            const dashScale = this.player.dashMs > 0 ? 1.15 : 1;
-            this.scene.playerSprite.scale.set(0.92 * walk * dashScale);
-            this.scene.playerSprite.tint = this.player.overclockActive > 0 ? 0xffcc88
-                : (this.player.powers.berserk > 0 && this.player.hp / this.player.maxHp <= 0.4) ? 0xff8888
-                    : 0xffffff;
-        } else if (this.scene.playerShadow) {
-            this.scene.playerShadow.visible = false;
-            this.scene.playerSprite.visible = false;
-        }
-
-        this.syncHud();
-        this.syncOverlay();
-    }
-
-    syncHud() {
-        if (!this.scene) return;
-        const pct = this.xpToNext > 0 ? this.xp / this.xpToNext : 0;
-        const barW = this.width - 40;
-        this.scene.xpFill.clear();
-        this.scene.xpFill.beginFill(0xff9a22);
-        this.scene.xpFill.drawRoundedRect(20, 8, Math.max(0, barW * pct), 10, 3);
-        this.scene.xpFill.endFill();
-        this.scene.xpFill.beginFill(0xffe08a, 0.45);
-        this.scene.xpFill.drawRect(22, 9, Math.max(0, barW * pct - 4), 3);
-        this.scene.xpFill.endFill();
-
-        if (this.scene.bannerText) {
-            if (this.arenaBannerMs > 0 && this.gameState === 'playing') {
-                this.scene.bannerText.visible = true;
-                this.scene.bannerText.text = `▶ ${this.arenaBannerName}`;
-                this.scene.bannerText.alpha = Math.min(1, this.arenaBannerMs / 500);
-            } else {
-                this.scene.bannerText.visible = false;
-            }
-        }
-
-        const arenaName = (RR_ARENAS[this.arenaIndex] || RR_ARENAS[0]).name;
-        const p = this.player;
-        const hudKey = `${p.hp}|${this.level}|${this.wave}|${this.score}|${arenaName}|${this.weapons.map((w) => w.id + w.level).join(',')}|${p.shieldActive}|${p.dashCd > 0}|${p.overclockActive > 0}|${p.hp / p.maxHp <= 0.4}`;
-        if (hudKey === this.scene.lastHudKey && !this.hudDirty) return;
-        this.scene.lastHudKey = hudKey;
-        this.hudDirty = false;
-        const powerBits = [];
-        const pw = this.player.powers;
-        if (pw.pulseShield) powerBits.push(this.player.shieldActive ? 'SHIELD' : 'shield…');
-        if (pw.dash) powerBits.push(this.player.dashCd > 0 ? `dash ${Math.ceil(this.player.dashCd / 1000)}s` : 'DASH');
-        if (pw.overclock) powerBits.push(this.player.overclockActive > 0 ? 'OVERCLOCK!' : 'oc…');
-        if (pw.thorns) powerBits.push('thorns');
-        if (pw.berserk && this.player.hp / this.player.maxHp <= 0.4) powerBits.push('OVERTIME');
-        if (pw.ricochet) powerBits.push('bank');
-        if (pw.chainKill) powerBits.push('chain');
-        if (pw.magnetPulse) powerBits.push('magnet');
-        this.scene.infoText.text =
-            `HP ${this.player.hp}/${this.player.maxHp}  Lv ${this.level}  Wave ${this.wave}  Score ${this.score}` +
-            (powerBits.length ? `  ·  ${powerBits.join(' ')}` : '');
-        this.scene.wpnText.text =
-            `${arenaName}  ·  ` + this.weapons.map((w) => `${RR_WEAPONS[w.id].name} L${w.level}`).join(' · ');
-    }
-
-    syncOverlay() {
-        if (!this.scene) return;
-        const key = this.gameState === 'levelup'
-            ? `levelup:${this.levelUpCards.map((c) => c.weaponId || c.statId).join(',')}`
-            : this.gameState === 'pickrun'
-                ? `pickrun:${this.selectedRun}`
-                : this.gameState;
-        if (this.overlayState === key) return;
-        this.overlayState = key;
-
-        const overlay = this.scene.overlay;
-        overlay.removeChildren();
-
-        if (this.gameState === 'playing') {
-            overlay.visible = false;
-            return;
-        }
-        overlay.visible = true;
-
-        if (this.gameState === 'menu') {
-            this.buildCenterOverlay(overlay, 'RIVET RAGE', [
-                'Endless factory survival — weapons auto-aim',
-                'Move: WASD   Dash: Shift/E   Pause: P   Reset: R',
-                'Pick a run type, then stack wild power-ups',
-                'Press SPACE to choose your run'
-            ], 0xffaa33);
-        } else if (this.gameState === 'pickrun') {
-            this.buildPickRunOverlay(overlay);
-        } else if (this.gameState === 'paused') {
-            this.buildCenterOverlay(overlay, 'PAUSED', [
-                'Press SPACE or P to resume',
-                this.player.powers.dash ? 'Dash: Shift or E' : 'Find Jet Boots for dash'
-            ], 0xffff66);
-        } else if (this.gameState === 'gameOver') {
-            this.buildCenterOverlay(overlay, 'SHIFT OVER', [
-                `Score ${this.score}   Kills ${this.kills}   Wave ${this.wave}`,
-                'Press SPACE to pick a new run'
-            ], 0xff4444);
-        } else if (this.gameState === 'levelup') {
-            this.buildLevelUpOverlay(overlay);
-        }
-    }
-
-    buildPickRunOverlay(overlay) {
-        const bg = new PIXI.Graphics();
-        bg.beginFill(0x000000, 0.78);
-        bg.drawRect(0, 0, this.width, this.height);
-        bg.endFill();
-        overlay.addChild(bg);
-
-        const title = new PIXI.Text('CHOOSE YOUR RUN', new PIXI.TextStyle({
-            fontFamily: 'Courier New', fontSize: 26, fill: 0xffaa33, fontWeight: 'bold'
-        }));
-        title.anchor.set(0.5);
-        title.x = this.width / 2;
-        title.y = 48;
-        overlay.addChild(title);
-
-        const hint = new PIXI.Text('← → ↑ ↓ or 1–6   SPACE / click confirm', new PIXI.TextStyle({
-            fontFamily: 'Courier New', fontSize: 13, fill: 0xaabbcc
-        }));
-        hint.anchor.set(0.5);
-        hint.x = this.width / 2;
-        hint.y = 80;
-        overlay.addChild(hint);
-
-        const rects = this.getRunRects();
-        RR_RUNS.forEach((run, i) => {
-            const r = rects[i];
-            const selected = i === this.selectedRun;
-            const g = new PIXI.Graphics();
-            g.beginFill(selected ? 0x3a2a14 : 0x1a140e);
-            g.lineStyle(selected ? 3 : 2, run.color);
-            g.drawRoundedRect(r.x, r.y, r.w, r.h, 6);
-            g.endFill();
-            g.beginFill(run.color, 0.18);
-            g.drawRect(r.x, r.y, 6, r.h);
-            g.endFill();
-            overlay.addChild(g);
-
-            const n = new PIXI.Text(run.name, new PIXI.TextStyle({
-                fontFamily: 'Courier New', fontSize: 16, fill: run.color, fontWeight: 'bold'
-            }));
-            n.x = r.x + 12;
-            n.y = r.y + 16;
-            overlay.addChild(n);
-
-            const d = new PIXI.Text(run.desc, new PIXI.TextStyle({
-                fontFamily: 'Courier New', fontSize: 12, fill: 0xccddee,
-                wordWrap: true, wordWrapWidth: r.w - 20
-            }));
-            d.x = r.x + 12;
-            d.y = r.y + 48;
-            overlay.addChild(d);
-
-            if (selected) {
-                const s = new PIXI.Text('▶', new PIXI.TextStyle({
-                    fontFamily: 'Courier New', fontSize: 18, fill: run.color
-                }));
-                s.x = r.x + r.w - 28;
-                s.y = r.y + 12;
-                overlay.addChild(s);
-            }
-        });
-    }
-
-    buildCenterOverlay(overlay, title, lines, color) {
-        const bg = new PIXI.Graphics();
-        bg.beginFill(0x0a0604, 0.78);
-        bg.drawRect(0, 0, this.width, this.height);
-        bg.endFill();
-        overlay.addChild(bg);
-
-        const panel = new PIXI.Graphics();
-        panel.beginFill(0x1c140c, 0.92);
-        panel.lineStyle(3, color, 0.9);
-        panel.drawRoundedRect(this.width / 2 - 250, this.height / 2 - 130, 500, 230, 10);
-        panel.endFill();
-        overlay.addChild(panel);
-
-        const t = new PIXI.Text(title, new PIXI.TextStyle({
-            fontFamily: 'Courier New', fontSize: 36, fill: color, fontWeight: 'bold',
-            dropShadow: true, dropShadowColor: '#000000', dropShadowDistance: 2
-        }));
-        t.anchor.set(0.5);
-        t.x = this.width / 2;
-        t.y = this.height / 2 - 60;
-        overlay.addChild(t);
-
-        lines.forEach((line, i) => {
-            const l = new PIXI.Text(line, new PIXI.TextStyle({
-                fontFamily: 'Courier New', fontSize: 14, fill: 0xffffff
-            }));
-            l.anchor.set(0.5);
-            l.x = this.width / 2;
-            l.y = this.height / 2 - 10 + i * 24;
-            overlay.addChild(l);
-        });
-    }
-
-    buildLevelUpOverlay(overlay) {
-        const bg = new PIXI.Graphics();
-        bg.beginFill(0x000000, 0.7);
-        bg.drawRect(0, 0, this.width, this.height);
-        bg.endFill();
-        overlay.addChild(bg);
-
-        const title = new PIXI.Text('LEVEL UP — pick one (1 / 2 / 3 or click)', new PIXI.TextStyle({
-            fontFamily: 'Courier New', fontSize: 18, fill: 0xffd700, fontWeight: 'bold'
-        }));
-        title.anchor.set(0.5);
-        title.x = this.width / 2;
-        title.y = this.height / 2 - 120;
-        overlay.addChild(title);
-
-        const rects = this.getCardRects();
-        this.levelUpCards.forEach((card, i) => {
-            const r = rects[i];
-            const g = new PIXI.Graphics();
-            g.beginFill(0x22180e);
-            g.lineStyle(2, card.type === 'weapon' ? 0xffaa33 : 0x66aaff);
-            g.drawRoundedRect(r.x, r.y, r.w, r.h, 8);
-            g.endFill();
-            g.beginFill(card.type === 'weapon' ? 0xffaa33 : 0x66aaff, 0.2);
-            g.drawRect(r.x, r.y, r.w, 8);
-            g.endFill();
-            overlay.addChild(g);
-
-            let name;
-            let desc;
-            if (card.type === 'weapon') {
-                const def = RR_WEAPONS[card.weaponId];
-                name = card.upgrade ? `${def.name} +1` : def.name;
-                desc = card.upgrade
-                    ? `Upgrade to level ${(this.weapons.find((w) => w.id === card.weaponId)?.level || 1) + 1}`
-                    : def.desc;
-            } else {
-                const def = RR_STATS[card.statId];
-                name = def.name;
-                desc = def.desc;
-            }
-
-            const n = new PIXI.Text(`${i + 1}. ${name}`, new PIXI.TextStyle({
-                fontFamily: 'Courier New', fontSize: 15, fill: 0xffffff, fontWeight: 'bold',
-                wordWrap: true, wordWrapWidth: r.w - 20
-            }));
-            n.x = r.x + 12;
-            n.y = r.y + 18;
-            overlay.addChild(n);
-
-            const d = new PIXI.Text(desc, new PIXI.TextStyle({
-                fontFamily: 'Courier New', fontSize: 13, fill: 0xaabbcc,
-                wordWrap: true, wordWrapWidth: r.w - 20
-            }));
-            d.x = r.x + 12;
-            d.y = r.y + 72;
-            overlay.addChild(d);
-        });
     }
 
     updateStatsPanel() {
@@ -2933,16 +1766,15 @@ class RivetRageGame {
         document.removeEventListener('keydown', this.keydownHandler);
         document.removeEventListener('keyup', this.keyupHandler);
         if (this.canvas && this.clickHandler) this.canvas.removeEventListener('click', this.clickHandler);
+        this.isDestroyed = true;
         if (this.rafId) cancelAnimationFrame(this.rafId);
-        if (!this.isPreview && this.graphics) {
-            const ticker = this.graphics.getTicker?.();
-            if (ticker && this.tickerCallback) ticker.remove(this.tickerCallback);
-            if (this.graphics.app) {
-                this.graphics.app.destroy(true, { children: true, texture: true, baseTexture: true });
-            }
+        this.view?.destroy();
+        this.view = null;
+        if (this.graphics) {
+            this.graphics.getTicker?.().remove(this.tickerCallback);
+            this.graphics.stop?.();
+            this.graphics.destroy?.();
         }
-        this.scene = null;
-        this.textures = null;
         if (this.touchControls) {
             this.touchControls.destroy();
             this.touchControls = null;

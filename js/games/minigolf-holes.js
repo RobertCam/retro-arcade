@@ -1,372 +1,247 @@
 /**
- * Minigolf hole layouts — classic (1-9) and challenge (10-18).
- * Coords are fractional within each hole's region (0-1).
- * region: [x0, y0, x1, y1] as fractions of the full course — omit for full canvas.
+ * Mini Golf course — 18 hand-built holes in canvas pixels (800 x 600, Y down).
+ *
+ * outline   closed polygon: the shape of the green, walled all round
+ * inner     open wall polylines inside the green
+ * islands   closed solid polygons inside the green
+ * Everything else is described in minigolf-physics.js. Pars and solvability are
+ * checked by scripts/validate-minigolf.js.
  */
-function buildMinigolfHole(holeNumber, margin, cw, ch, ballRadius) {
-    const applyClearance = (walls, px, py, minDist) => {
-        return walls.map(([x1, y1, x2, y2]) => {
-            const dx = x2 - x1, dy = y2 - y1;
-            const len = Math.sqrt(dx * dx + dy * dy) || 1;
-            const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (len * len)));
-            const cxp = x1 + t * dx, cyp = y1 + t * dy;
-            const dist = Math.hypot(px - cxp, py - cyp);
-            if (dist >= minDist) return [x1, y1, x2, y2];
-            const pxp = -dy / len, pyp = dx / len;
-            const move = (minDist - dist) * (Math.sign((cxp - px) * pxp + (cyp - py) * pyp) || 1);
-            return [x1 + pxp * move, y1 + pyp * move, x2 + pxp * move, y2 + pyp * move];
-        });
-    };
+(function (root) {
+    const PI = Math.PI;
 
-    const finish = (h) => {
-        const ballClr = ballRadius + 35;
-        const holeClr = h.holeRadius + 18;
-        h.walls = applyClearance(h.walls, h.startX, h.startY, ballClr);
-        h.walls = applyClearance(h.walls, h.holeX, h.holeY, holeClr);
-        return h;
-    };
+    /** Points along an arc; angles in degrees, clockwise on screen. */
+    function arc(cx, cy, r, from, to, steps) {
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+            const a = ((from + ((to - from) * i) / steps) * PI) / 180;
+            pts.push([Math.round((cx + Math.cos(a) * r) * 10) / 10, Math.round((cy + Math.sin(a) * r) * 10) / 10]);
+        }
+        return pts;
+    }
 
-    const buildFromDef = (defs) => {
-        const region = defs.region || [0, 0, 1, 1];
-        const ox = margin + region[0] * cw;
-        const oy = margin + region[1] * ch;
-        const rw = (region[2] - region[0]) * cw;
-        const rh = (region[3] - region[1]) * ch;
-        const cx = (rx, ry) => [ox + rx * rw, oy + ry * rh];
+    const rect = (x1, y1, x2, y2) => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
 
-        const hole = {
-            holeRadius: 10,
-            par: defs.par,
-            walls: [
-                [ox, oy, ox + rw, oy],
-                [ox + rw, oy, ox + rw, oy + rh],
-                [ox + rw, oy + rh, ox, oy + rh],
-                [ox, oy + rh, ox, oy]
+    const HOLES = [
+        {
+            name: 'The Dogleg', theme: 'wood', par: 2,
+            outline: [[80, 380], [560, 380], [560, 80], [710, 80], [710, 440], [630, 520], [80, 520]],
+            start: [130, 450], cup: [636, 128],
+            sand: [{ x: 592, y: 250, r: 26 }],
+            bumpers: [{ x: 664, y: 214, r: 13 }]
+        },
+        {
+            name: 'Windmill Lane', theme: 'brick', par: 2,
+            outline: rect(80, 200, 720, 400),
+            start: [130, 340], cup: [660, 262],
+            inner: [[[400, 200], [400, 266]], [[400, 336], [400, 400]]],
+            spinners: [{ x: 400, y: 206, len: 112, arms: 4, speed: 0.022, look: 'windmill' }],
+            sand: [{ x: 560, y: 356, r: 28 }]
+        },
+        {
+            name: 'Island Green', theme: 'stone', par: 3,
+            outline: [[80, 200], [200, 90], [620, 90], [720, 190], [720, 410], [620, 510], [200, 510], [80, 400]],
+            start: [150, 400], cup: [548, 300],
+            water: [{ x: 540, y: 300, r: 136, inner: 66 }],
+            bridges: [{ x: 440, y: 300, w: 96, h: 46 }],
+            bumpers: [{ x: 300, y: 344, r: 14 }],
+            sand: [{ x: 250, y: 180, r: 34 }]
+        },
+        {
+            name: 'Pipe Dream', theme: 'wood', par: 3,
+            outline: rect(80, 80, 720, 520),
+            start: [130, 470], cup: [150, 136],
+            inner: [[[80, 300], [720, 300]], [[540, 400], [540, 520]]],
+            pipes: [
+                { x: 640, y: 464, r: 15, outX: 672, outY: 140, outAngle: PI, color: 0x3ddc84, minSpeed: 6, maxSpeed: 10 },
+                { x: 400, y: 356, r: 15, outX: 400, outY: 262, outAngle: -PI / 2, color: 0xffb02e },
+                { x: 180, y: 356, r: 15, outX: 660, outY: 250, outAngle: PI, color: 0xff5470 }
             ],
-            obstacles: [],
-            breakZones: [],
-            cupLip: true
-        };
-
-        const [sx, sy] = cx(defs.start[0], defs.start[1]);
-        const [hx, hy] = cx(defs.cup[0], defs.cup[1]);
-        hole.startX = sx;
-        hole.startY = sy;
-        hole.holeX = hx;
-        hole.holeY = hy;
-
-        (defs.walls || []).forEach(([[rx1, ry1], [rx2, ry2]]) => {
-            const [x1, y1] = cx(rx1, ry1);
-            const [x2, y2] = cx(rx2, ry2);
-            hole.walls.push([x1, y1, x2, y2]);
-        });
-
-        (defs.breaks || []).forEach(b => {
-            const [bx, by] = cx(b.x, b.y);
-            hole.breakZones.push({
-                x: bx, y: by,
-                radius: b.r,
-                biasAngle: b.angle,
-                strength: b.str || 0.018
-            });
-        });
-
-        (defs.sand || []).forEach(s => {
-            const [px, py] = cx(s.x, s.y);
-            hole.obstacles.push({ type: 'sand', x: px, y: py, radius: s.r });
-        });
-
-        (defs.water || []).forEach(w => {
-            const [wx, wy] = cx(w.x, w.y);
-            const obs = { type: 'water', x: wx, y: wy, radius: w.r };
-            if (w.inner) obs.innerRadius = w.inner;
-            if (w.w && w.h) {
-                obs.width = w.w;
-                obs.height = w.h;
-                delete obs.radius;
-            }
-            hole.obstacles.push(obs);
-        });
-
-        (defs.bricks || []).forEach(b => {
-            const [bx, by] = cx(b.x, b.y);
-            hole.obstacles.push({
-                type: 'brick',
-                x: bx, y: by,
-                width: b.w || 18,
-                height: b.h || 18,
-                angle: b.angle || 0
-            });
-        });
-
-        (defs.planks || []).forEach(p => {
-            const [px, py] = cx(p.x, p.y);
-            hole.obstacles.push({
-                type: 'plank',
-                x: px, y: py,
-                width: p.w || 50,
-                height: p.h || 10,
-                angle: p.angle || 0
-            });
-        });
-
-        (defs.ramps || []).forEach(r => {
-            const [rx, ry] = cx(r.x, r.y);
-            hole.obstacles.push({
-                type: 'ramp',
-                x: rx, y: ry,
-                width: r.w || 50,
-                height: r.h || 16,
-                angle: r.angle || 0
-            });
-        });
-
-        (defs.gates || []).forEach(g => {
-            const [gx, gy] = cx(g.x, g.y);
-            hole.obstacles.push({
-                type: 'movingGate',
-                x: gx, y: gy,
-                width: g.w || 18,
-                height: g.h || 70,
-                isOpen: false,
-                toggleTime: 0,
-                toggleInterval: g.interval || 2200
-            });
-        });
-
-        (defs.windmills || []).forEach(w => {
-            const [wx, wy] = cx(w.x, w.y);
-            hole.obstacles.push({
-                type: 'rotatingBarrier',
-                x: wx, y: wy,
-                length: w.len || 45,
-                thickness: 5,
-                rotation: w.rot || 0,
-                rotationSpeed: w.speed || 0.028,
-                pivotX: wx,
-                pivotY: wy
-            });
-        });
-
-        return finish(hole);
-    };
-
-    // Classic 1-9: tighter greens, more bunkers and doglegs
-    const classic = [
-        // 1 — compact center green, bunker guards the line
-        {
-            par: 3,
-            region: [0.22, 0.28, 0.78, 0.72],
-            start: [0.1, 0.5],
-            cup: [0.88, 0.5],
-            sand: [{ x: 0.52, y: 0.5, r: 26 }],
-            breaks: [{ x: 0.35, y: 0.42, r: 28, angle: 0.15, str: 0.02 }]
+            sand: [{ x: 400, y: 190, r: 38 }],
+            bumpers: [{ x: 262, y: 176, r: 13 }, { x: 540, y: 120, r: 12 }]
         },
-        // 2 — narrow vertical strip, forced bank off wall
         {
-            par: 3,
-            region: [0.32, 0.12, 0.68, 0.88],
-            start: [0.5, 0.88],
-            cup: [0.5, 0.12],
-            walls: [[[0.15, 0.45], [0.85, 0.45]]],
-            sand: [{ x: 0.5, y: 0.62, r: 22 }],
-            breaks: [{ x: 0.5, y: 0.3, r: 24, angle: 1.2, str: 0.022 }]
+            name: 'Switchback', theme: 'brick', par: 4,
+            outline: [[80, 80], [660, 80], [720, 140], [720, 520], [140, 520], [80, 460]],
+            start: [670, 456], cup: [130, 150],
+            inner: [[[200, 374], [720, 374]], [[80, 226], [600, 226]], [[80, 290], [130, 226]], [[720, 310], [666, 374]]],
+            slopes: [{ x: 400, y: 300, w: 220, h: 134, ax: -0.05, ay: 0 }],
+            sand: [{ x: 330, y: 178, r: 28 }],
+            sliders: [{ x1: 400, y1: 430, x2: 400, y2: 466, w: 26, h: 50, period: 170 }]
         },
-        // 3 — short wide green, dogleg right
         {
-            par: 3,
-            region: [0.08, 0.18, 0.92, 0.58],
-            start: [0.08, 0.5],
-            cup: [0.88, 0.35],
-            walls: [[[0.42, 0.0], [0.42, 0.65]], [[0.42, 0.65], [0.72, 0.65]]],
-            sand: [{ x: 0.58, y: 0.45, r: 24 }, { x: 0.25, y: 0.55, r: 20 }],
-            breaks: [{ x: 0.75, y: 0.4, r: 26, angle: -0.4, str: 0.018 }]
+            name: 'Bumper Alley', theme: 'candy', par: 3,
+            outline: [[80, 210], [250, 90], [560, 90], [720, 220], [720, 380], [560, 510], [250, 510], [80, 390]],
+            start: [130, 300], cup: [664, 300],
+            bumpers: [
+                { x: 290, y: 300, r: 17 }, { x: 370, y: 215, r: 17 }, { x: 370, y: 385, r: 17 },
+                { x: 450, y: 300, r: 17 }, { x: 450, y: 145, r: 17 }, { x: 450, y: 455, r: 17 },
+                { x: 540, y: 225, r: 17 }, { x: 540, y: 375, r: 17 }, { x: 604, y: 300, r: 15 }
+            ]
         },
-        // 4 — bottom-left pocket, chute between bunkers
         {
-            par: 4,
-            region: [0.06, 0.42, 0.52, 0.94],
-            start: [0.15, 0.85],
-            cup: [0.82, 0.18],
-            walls: [[[0.55, 0.35], [0.55, 0.95]]],
-            sand: [{ x: 0.35, y: 0.55, r: 22 }, { x: 0.7, y: 0.45, r: 20 }],
-            planks: [{ x: 0.38, y: 0.72, w: 55, h: 8, angle: 0.35 }]
+            name: 'Volcano', theme: 'lava', par: 3,
+            outline: [[80, 420], [80, 520], [360, 520], ...arc(510, 300, 210, 135, -180, 26).slice(1), [300, 420]],
+            start: [128, 470], cup: [510, 300],
+            mounds: [{ x: 510, y: 300, r: 118, flat: 27, force: 0.085 }],
+            bumpers: [{ x: 385, y: 180, r: 13 }, { x: 640, y: 420, r: 13 }]
         },
-        // 5 — center square, U-shaped wall around cup
         {
-            par: 4,
-            region: [0.28, 0.22, 0.72, 0.78],
-            start: [0.12, 0.5],
-            cup: [0.78, 0.5],
-            walls: [
-                [[0.55, 0.2], [0.55, 0.55]],
-                [[0.55, 0.55], [0.85, 0.55]],
-                [[0.85, 0.55], [0.85, 0.8]]
+            name: 'Causeway', theme: 'stone', par: 3,
+            outline: rect(80, 160, 720, 440),
+            start: [130, 390], cup: [666, 208],
+            water: [{ x: 400, y: 208, w: 250, h: 96 }, { x: 400, y: 392, w: 250, h: 96 }],
+            sliders: [
+                { x1: 340, y1: 272, x2: 340, y2: 328, w: 22, h: 40, period: 140 },
+                { x1: 460, y1: 328, x2: 460, y2: 272, w: 22, h: 40, period: 140 }
             ],
-            sand: [{ x: 0.38, y: 0.35, r: 22 }, { x: 0.38, y: 0.65, r: 22 }],
-            breaks: [{ x: 0.68, y: 0.5, r: 30, angle: 0, str: 0.016 }]
+            inner: [[[600, 160], [600, 262]]]
         },
-        // 6 — top band, zigzag corridor
         {
-            par: 4,
-            region: [0.1, 0.06, 0.9, 0.48],
-            start: [0.08, 0.5],
-            cup: [0.92, 0.5],
-            walls: [
-                [[0.28, 0.0], [0.28, 0.55]],
-                [[0.28, 0.55], [0.52, 0.55]],
-                [[0.52, 0.55], [0.52, 0.0]],
-                [[0.72, 1.0], [0.72, 0.45]],
-                [[0.72, 0.45], [0.88, 0.45]]
+            name: 'Clockwork', theme: 'brass', par: 3,
+            outline: arc(400, 300, 236, 0, 345, 23),
+            start: [400, 486], cup: [400, 116],
+            spinners: [{ x: 400, y: 300, len: 128, arms: 3, speed: 0.017, look: 'gear' }],
+            inner: [[[312, 186], [400, 150], [488, 186]]],
+            bumpers: [{ x: 330, y: 118, r: 11 }],
+            sand: [{ x: 236, y: 300, r: 30 }, { x: 564, y: 300, r: 30 }]
+        },
+        {
+            name: 'The Horseshoe', theme: 'wood', par: 3,
+            outline: [[510, 530], [510, 290], ...arc(400, 290, 110, 0, -180, 12).slice(1), [290, 530], [180, 530], [180, 290],
+                ...arc(400, 290, 220, 180, 360, 24).slice(1), [620, 530]],
+            start: [565, 484], cup: [235, 480],
+            boosts: [{ x: 565, y: 380, w: 60, h: 46, angle: -PI / 2, power: 9 }],
+            sand: [{ x: 262, y: 360, r: 27 }],
+            bumpers: [{ x: 206, y: 412, r: 11 }]
+        },
+        {
+            name: 'Stepping Stones', theme: 'stone', par: 4,
+            outline: rect(80, 100, 720, 500),
+            start: [130, 300], cup: [664, 440],
+            water: [{ x: 280, y: 300, w: 104, h: 400 }, { x: 510, y: 300, w: 104, h: 400 }],
+            bridges: [{ x: 280, y: 410, w: 112, h: 58 }, { x: 510, y: 190, w: 112, h: 58 }],
+            bumpers: [{ x: 395, y: 300, r: 16 }],
+            sand: [{ x: 640, y: 290, r: 34 }]
+        },
+        {
+            name: 'Down the Drain', theme: 'candy', par: 3,
+            outline: rect(80, 80, 720, 520),
+            start: [130, 470], cup: [662, 136],
+            inner: [[[450, 80], [450, 520]], [[586, 80], [586, 370]]],
+            mounds: [{ x: 270, y: 290, r: 160, flat: 6, force: -0.055 }],
+            pipes: [
+                { x: 270, y: 290, r: 15, outX: 518, outY: 136, outAngle: PI / 2, color: 0x4cc9f0, minSpeed: 4, maxSpeed: 6 },
+                { x: 408, y: 122, r: 15, outX: 654, outY: 470, outAngle: -PI / 2, color: 0xffd166, minSpeed: 6, maxSpeed: 8 }
             ],
-            sand: [{ x: 0.4, y: 0.75, r: 20 }],
-            breaks: [{ x: 0.6, y: 0.6, r: 28, angle: 0.5, str: 0.02 }]
+            sand: [{ x: 518, y: 300, r: 26 }],
+            bumpers: [{ x: 654, y: 268, r: 14 }]
         },
-        // 7 — right-side compact, channel through bunkers
         {
-            par: 3,
-            region: [0.48, 0.2, 0.94, 0.8],
-            start: [0.1, 0.5],
-            cup: [0.88, 0.5],
-            walls: [[[0.35, 0.25], [0.35, 0.75]]],
-            sand: [{ x: 0.55, y: 0.35, r: 24 }, { x: 0.55, y: 0.65, r: 24 }],
-            bricks: [{ x: 0.72, y: 0.5, w: 16, h: 16 }]
+            name: 'Castle Gate', theme: 'castle', par: 4,
+            outline: rect(80, 90, 720, 510),
+            start: [130, 440], cup: [664, 150],
+            inner: [[[460, 90], [460, 258]], [[460, 342], [460, 510]], [[580, 90], [580, 330]]],
+            water: [{ x: 402, y: 300, w: 56, h: 420 }],
+            bridges: [{ x: 402, y: 300, w: 70, h: 64 }],
+            sliders: [{ x1: 460, y1: 258, x2: 460, y2: 300, w: 18, h: 70, period: 200, look: 'gate' }],
+            bumpers: [{ x: 460, y: 258, r: 13, dead: true }, { x: 460, y: 342, r: 13, dead: true }],
+            sand: [{ x: 648, y: 400, r: 34 }]
         },
-        // 8 — left L-shape, bank off plank
         {
-            par: 4,
-            region: [0.04, 0.15, 0.58, 0.85],
-            start: [0.12, 0.82],
-            cup: [0.85, 0.18],
-            walls: [[[0.45, 0.35], [0.95, 0.35]], [[0.45, 0.35], [0.45, 0.95]]],
-            sand: [{ x: 0.28, y: 0.55, r: 26 }],
-            planks: [{ x: 0.62, y: 0.55, w: 48, h: 10, angle: -0.5 }],
-            breaks: [{ x: 0.75, y: 0.28, r: 24, angle: 0.8, str: 0.022 }]
+            name: 'Side Hill', theme: 'wood', par: 3,
+            outline: [[80, 120], [720, 120], [720, 490], [80, 490]],
+            start: [130, 400], cup: [664, 380],
+            slopes: [{ x: 400, y: 280, w: 400, h: 320, ax: 0, ay: 0.075 }],
+            water: [{ x: 400, y: 464, w: 400, h: 52 }],
+            bumpers: [{ x: 330, y: 250, r: 15 }, { x: 480, y: 330, r: 15 }],
+            inner: [[[600, 490], [600, 410]]]
         },
-        // 9 — full-width carry over water (classic tier finale)
         {
-            par: 4,
-            region: [0.06, 0.25, 0.94, 0.75],
-            start: [0.06, 0.5],
-            cup: [0.94, 0.5],
-            water: [{ x: 0.48, y: 0.5, r: 38 }],
-            sand: [{ x: 0.22, y: 0.42, r: 22 }, { x: 0.78, y: 0.58, r: 22 }],
-            walls: [[[0.68, 0.15], [0.68, 0.85]]],
-            breaks: [{ x: 0.82, y: 0.45, r: 26, angle: -0.2, str: 0.015 }]
+            name: 'Rush Hour', theme: 'road', par: 3,
+            outline: rect(170, 60, 630, 540),
+            start: [400, 498], cup: [400, 104],
+            sliders: [
+                { x1: 258, y1: 412, x2: 542, y2: 412, w: 118, h: 34, period: 210, look: 'truck' },
+                { x1: 560, y1: 322, x2: 240, y2: 322, w: 84, h: 34, period: 150, look: 'car' },
+                { x1: 270, y1: 232, x2: 530, y2: 232, w: 142, h: 34, period: 250, look: 'truck' }
+            ],
+            bumpers: [{ x: 330, y: 150, r: 12 }, { x: 470, y: 150, r: 12 }, { x: 400, y: 158, r: 10 }]
+        },
+        {
+            name: 'Speedway', theme: 'road', par: 3,
+            outline: [[80, 150], [150, 80], [650, 80], [720, 150], [720, 450], [650, 520], [150, 520], [80, 450]],
+            start: [136, 420], cup: [146, 200],
+            islands: [[[240, 220], [270, 190], [560, 190], [590, 220], [590, 380], [560, 410], [270, 410], [240, 380]]],
+            inner: [[[80, 310], [240, 310]]],
+            boosts: [
+                { x: 420, y: 466, w: 70, h: 84, angle: 0, power: 10 },
+                { x: 656, y: 300, w: 104, h: 60, angle: -PI / 2, power: 9 }
+            ],
+            sand: [{ x: 420, y: 112, r: 26 }],
+            bumpers: [{ x: 214, y: 150, r: 12 }]
+        },
+        {
+            name: 'The Guardian', theme: 'castle', par: 4,
+            outline: [[80, 180], [200, 60], [600, 60], [720, 180], [720, 420], [600, 540], [200, 540], [80, 420]],
+            start: [150, 420], cup: [400, 300],
+            water: [{ x: 400, y: 300, r: 168, inner: 98 }],
+            bridges: [{ x: 400, y: 168, w: 50, h: 96 }, { x: 533, y: 300, w: 96, h: 50 }],
+            spinners: [{ x: 400, y: 300, len: 84, inner: 34, arms: 2, speed: 0.026, look: 'sword' }],
+            bumpers: [{ x: 250, y: 130, r: 14 }, { x: 620, y: 420, r: 14 }]
+        },
+        {
+            name: 'Grand Finale', theme: 'lava', par: 5,
+            outline: rect(70, 70, 730, 530),
+            start: [120, 480], cup: [636, 158],
+            inner: [[[500, 70], [500, 530]], [[70, 330], [180, 330]], [[262, 330], [500, 330]]],
+            spinners: [{ x: 221, y: 252, len: 74, arms: 4, speed: 0.024, look: 'windmill' }],
+            bumpers: [{ x: 346, y: 452, r: 15 }, { x: 350, y: 160, r: 14 }, { x: 420, y: 236, r: 14 }],
+            pipes: [
+                { x: 452, y: 118, r: 15, outX: 556, outY: 488, outAngle: 0, color: 0xff7b00, minSpeed: 4, maxSpeed: 6 },
+                { x: 452, y: 482, r: 15, outX: 118, outY: 118, outAngle: PI / 4, color: 0x9b5de5 }
+            ],
+            sliders: [{ x1: 552, y1: 350, x2: 678, y2: 350, w: 84, h: 22, period: 190 }],
+            mounds: [{ x: 636, y: 158, r: 72, flat: 25, force: 0.06 }],
+            sand: [{ x: 540, y: 270, r: 24 }]
         }
     ];
 
-    // Challenge 10-18: hazards stack, smaller target greens
-    const challenge = [
-        // 10 — water carry into narrow landing
-        {
-            par: 4,
-            region: [0.12, 0.3, 0.88, 0.7],
-            start: [0.08, 0.5],
-            cup: [0.92, 0.5],
-            water: [{ x: 0.38, y: 0.5, r: 32 }],
-            walls: [[[0.58, 0.15], [0.58, 0.85]]],
-            sand: [{ x: 0.72, y: 0.4, r: 22 }, { x: 0.72, y: 0.6, r: 22 }],
-            breaks: [{ x: 0.82, y: 0.5, r: 28, angle: 0, str: 0.02 }]
-        },
-        // 11 — ramp redirect + wall pinch
-        {
-            par: 4,
-            region: [0.18, 0.1, 0.82, 0.65],
-            start: [0.15, 0.88],
-            cup: [0.85, 0.12],
-            walls: [[[0.35, 0.45], [0.65, 0.55]]],
-            ramps: [{ x: 0.5, y: 0.65, w: 55, h: 18, angle: -0.35 }],
-            sand: [{ x: 0.55, y: 0.35, r: 24 }],
-            breaks: [{ x: 0.75, y: 0.2, r: 22, angle: 0.6, str: 0.018 }]
-        },
-        // 12 — elevated approach over water
-        {
-            par: 5,
-            region: [0.08, 0.08, 0.92, 0.92],
-            start: [0.12, 0.88],
-            cup: [0.75, 0.15],
-            walls: [[[0.25, 0.55], [0.55, 0.55]], [[0.55, 0.55], [0.55, 0.25]]],
-            water: [{ x: 0.72, y: 0.55, r: 42 }],
-            sand: [{ x: 0.35, y: 0.72, r: 24 }],
-            planks: [{ x: 0.42, y: 0.48, w: 60, h: 10, angle: -0.25 }]
-        },
-        // 13 — timed gate on narrow fairway
-        {
-            par: 4,
-            region: [0.25, 0.18, 0.75, 0.82],
-            start: [0.12, 0.5],
-            cup: [0.88, 0.5],
-            walls: [[[0.38, 0.2], [0.38, 0.8]], [[0.62, 0.2], [0.62, 0.8]]],
-            gates: [{ x: 0.5, y: 0.5, w: 16, h: 65, interval: 2000 }],
-            sand: [{ x: 0.5, y: 0.72, r: 20 }, { x: 0.5, y: 0.28, r: 20 }]
-        },
-        // 14 — windmill blocks direct line
-        {
-            par: 4,
-            region: [0.1, 0.22, 0.9, 0.78],
-            start: [0.08, 0.75],
-            cup: [0.92, 0.25],
-            windmills: [{ x: 0.48, y: 0.48, len: 50, speed: 0.032 }],
-            sand: [{ x: 0.3, y: 0.55, r: 24 }, { x: 0.72, y: 0.38, r: 22 }],
-            walls: [[[0.62, 0.55], [0.85, 0.55]]]
-        },
-        // 15 — double water carry
-        {
-            par: 5,
-            region: [0.06, 0.28, 0.94, 0.72],
-            start: [0.05, 0.5],
-            cup: [0.95, 0.5],
-            water: [{ x: 0.32, y: 0.5, r: 30 }, { x: 0.62, y: 0.5, r: 30 }],
-            sand: [{ x: 0.48, y: 0.35, r: 20 }, { x: 0.48, y: 0.65, r: 20 }],
-            breaks: [{ x: 0.82, y: 0.45, r: 26, angle: -0.15, str: 0.018 }]
-        },
-        // 16 — island green surrounded by water
-        {
-            par: 4,
-            region: [0.2, 0.2, 0.8, 0.8],
-            start: [0.12, 0.5],
-            cup: [0.58, 0.5],
-            water: [{ x: 0.58, y: 0.5, r: 52, inner: 20 }],
-            sand: [{ x: 0.28, y: 0.38, r: 22 }, { x: 0.28, y: 0.62, r: 22 }],
-            walls: [[[0.72, 0.25], [0.72, 0.75]]]
-        },
-        // 17 — diagonal wall + spinner + bunkers
-        {
-            par: 5,
-            region: [0.08, 0.12, 0.92, 0.88],
-            start: [0.1, 0.88],
-            cup: [0.9, 0.12],
-            walls: [[[0.22, 0.35], [0.78, 0.65]]],
-            windmills: [{ x: 0.5, y: 0.42, len: 42, speed: 0.025 }],
-            sand: [{ x: 0.35, y: 0.55, r: 26 }, { x: 0.65, y: 0.35, r: 24 }],
-            bricks: [{ x: 0.55, y: 0.72, w: 20, h: 20, angle: 0.4 }],
-            breaks: [{ x: 0.78, y: 0.22, r: 28, angle: 0.9, str: 0.02 }]
-        },
-        // 18 — championship: moat, gate, windmill
-        {
-            par: 6,
-            region: [0.04, 0.06, 0.96, 0.94],
-            start: [0.06, 0.5],
-            cup: [0.78, 0.5],
-            water: [{ x: 0.55, y: 0.5, r: 48, inner: 16 }],
-            walls: [[[0.28, 0.22], [0.28, 0.78]], [[0.72, 0.22], [0.72, 0.78]]],
-            gates: [{ x: 0.28, y: 0.5, w: 14, h: 55, interval: 1800 }],
-            windmills: [{ x: 0.42, y: 0.35, len: 38, speed: 0.03 }],
-            sand: [{ x: 0.12, y: 0.35, r: 24 }, { x: 0.12, y: 0.65, r: 24 }],
-            breaks: [{ x: 0.78, y: 0.42, r: 30, angle: -0.1, str: 0.022 }]
-        }
-    ];
-
-    const defs = holeNumber < 9 ? classic[holeNumber] : challenge[holeNumber - 9];
-    if (!defs) {
-        return buildFromDef({
-            par: 3,
-            start: [0.1, 0.5],
-            cup: [0.9, 0.5],
-            sand: [{ x: 0.5, y: 0.5, r: 25 }]
+    function closedSegments(poly) {
+        return poly.map((p, i) => {
+            const q = poly[(i + 1) % poly.length];
+            return [p[0], p[1], q[0], q[1]];
         });
     }
 
-    return buildFromDef(defs);
-}
+    function buildMinigolfHole(index) {
+        const def = HOLES[index];
+        const walls = closedSegments(def.outline);
+        (def.islands || []).forEach((poly) => walls.push(...closedSegments(poly)));
+        (def.inner || []).forEach((line) => {
+            for (let i = 0; i < line.length - 1; i++) {
+                walls.push([line[i][0], line[i][1], line[i + 1][0], line[i + 1][1]]);
+            }
+        });
+        const copy = (list) => (list || []).map((o) => ({ ...o }));
+        return {
+            name: def.name,
+            theme: def.theme,
+            par: def.par,
+            outline: def.outline,
+            islands: def.islands || [],
+            innerWalls: def.inner || [],
+            walls,
+            startX: def.start[0], startY: def.start[1],
+            holeX: def.cup[0], holeY: def.cup[1],
+            sand: copy(def.sand), water: copy(def.water), bridges: copy(def.bridges),
+            slopes: copy(def.slopes), mounds: copy(def.mounds), boosts: copy(def.boosts),
+            pipes: copy(def.pipes), bumpers: copy(def.bumpers),
+            sliders: copy(def.sliders), spinners: copy(def.spinners)
+        };
+    }
+
+    const api = { buildMinigolfHole, MINIGOLF_HOLE_COUNT: HOLES.length };
+    Object.assign(root, api);
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -243,7 +243,8 @@ class ThreeGraphicsCore {
         this._lastTime = performance.now();
         const loop = (now) => {
             if (!this._running) return;
-            const dt = Math.min(now - this._lastTime, 50);
+            // A frame's timestamp can predate start() after a slow load
+            const dt = Math.max(0, Math.min(now - this._lastTime, 50));
             this._lastTime = now;
             const deltaTime = dt / 16.67;
             this.ticker.dispatch(deltaTime);

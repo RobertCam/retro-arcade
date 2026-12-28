@@ -203,6 +203,12 @@ const GAME_SOUND_PROFILES = {
     },
 
     'space-invaders': {
+        dive: {
+            layers: [
+                { kind: 'sweep', freq: 1350, endFreq: 240, duration: 0.95, wave: 'triangle', gain: 0.1 },
+                { kind: 'sweep', freq: 1280, endFreq: 200, duration: 0.95, wave: 'square', gain: 0.03, delay: 0.05 }
+            ]
+        },
         start: {
             layers: [
                 { kind: 'tone', freq: 220, duration: 0.08, wave: 'square', gain: 0.09 },

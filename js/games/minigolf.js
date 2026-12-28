@@ -1,4 +1,50 @@
-// Mini Golf — Three.js faux-3D course, 2D physics unchanged
+/**
+ * Mini Golf — Three.js rendering, input and scoring.
+ * Ball behaviour lives in minigolf-physics.js, courses in minigolf-holes.js.
+ */
+const MG_THEMES = {
+    wood: {
+        turf: ['#3f9b4b', '#358841'], blade: ['#2a7236', '#67bb63'], ground: 'meadow',
+        wall: { base: '#9a6236', dark: '#6b3f1f', light: '#c98e58', kind: 'planks' }, trim: 0xe0b27c,
+        props: ['tree', 'tree', 'bush', 'flowers', 'rock'], sky: 0x274a30
+    },
+    brick: {
+        turf: ['#3f9a58', '#34874c'], blade: ['#276b3b', '#6cc27d'], ground: 'meadow',
+        wall: { base: '#a8493a', dark: '#5f241c', light: '#cf7560', kind: 'bricks' }, trim: 0xefe3cf,
+        props: ['tree', 'pine', 'bush', 'flowers', 'flowers'], sky: 0x274a30
+    },
+    stone: {
+        turf: ['#38945f', '#2e8252'], blade: ['#226b41', '#66bd8a'], ground: 'sea',
+        wall: { base: '#8d959b', dark: '#525a61', light: '#bcc4c9', kind: 'bricks' }, trim: 0xd6dce0,
+        props: ['rock', 'rock', 'reeds', 'lily'], sky: 0x0f4660
+    },
+    candy: {
+        turf: ['#4fcfae', '#3fbd9c'], blade: ['#2f9f82', '#93ecd4'], ground: 'candy',
+        wall: { base: '#ffffff', dark: '#e8375f', light: '#ffffff', kind: 'stripes' }, trim: 0xffd1e3,
+        props: ['lolly', 'lolly', 'gumdrop', 'gumdrop'], sky: 0xc46a98
+    },
+    lava: {
+        turf: ['#5a6b4a', '#4c5c3e'], blade: ['#36452b', '#8a9a62'], ground: 'lava',
+        wall: { base: '#4b3a36', dark: '#1f1615', light: '#76574e', kind: 'bricks' }, trim: 0xff7a2e,
+        props: ['spike', 'spike', 'rock', 'ember'], sky: 0x1c0d0b
+    },
+    brass: {
+        turf: ['#2e8a7c', '#267a6d'], blade: ['#1a5f55', '#5fbdae'], ground: 'workshop',
+        wall: { base: '#b58a3c', dark: '#6b4a17', light: '#ecc877', kind: 'planks' }, trim: 0xffe09a,
+        props: ['gear', 'gear', 'gear', 'bolt'], sky: 0x2a1c12
+    },
+    castle: {
+        turf: ['#4c9546', '#40843b'], blade: ['#2f692c', '#83c472'], ground: 'cobble',
+        wall: { base: '#8b8578', dark: '#4a463d', light: '#b9b2a2', kind: 'bricks' }, trim: 0xcfc7b4,
+        props: ['turret', 'barrel', 'bush', 'pine'], sky: 0x3a3a34
+    },
+    road: {
+        turf: ['#50565f', '#4a5059'], blade: ['#3f444c', '#686e78'], ground: 'city',
+        wall: { base: '#f0c419', dark: '#22262c', light: '#ffe27a', kind: 'stripes' }, trim: 0xe9edf2,
+        props: ['block', 'block', 'cone', 'tree'], sky: 0x23303a
+    }
+};
+
 class MinigolfGame {
     constructor(canvas) {
         this.canvas = canvas;
@@ -7,93 +53,41 @@ class MinigolfGame {
         this.isPreview = this.width < 400;
         this.onReady = null;
         this.isReady = false;
+        this.isDestroyed = false;
 
-        if (this.isPreview) {
-            this.ctx = canvas.getContext('2d');
-            this.graphics = null;
-        } else {
-            this.ctx = null;
-            this.graphics = new ThreeGraphicsCore(canvas, {
-                width: this.width,
-                height: this.height,
-                backgroundColor: 0x1a3d28,
-                cameraMode: 'playfield2d'
-            });
-        }
-
-        this.gameState = 'menu';
+        this.gameState = 'menu'; // menu, playing, holeDone, paused, gameOver
         this.score = 0;
         this.currentHole = 0;
         this.strokesOnHole = 0;
-        this.isDestroyed = false;
+        this.card = [];
+        this.time = 0;
+        this.holeDoneTimer = 0;
 
-        this.ball = {
-            x: 0, y: 0, radius: 8,
-            vx: 0, vy: 0,
-            color: '#ffffff',
-            isMoving: false
-        };
+        this.ball = { x: 0, y: 0, radius: MinigolfPhysics.GOLF.BALL_R, vx: 0, vy: 0, isMoving: false };
+        this.aiming = { isAiming: false, currentX: 0, currentY: 0 };
+        this.sinking = { isActive: false, t: 0, fromX: 0, fromY: 0 };
+        this.flashes = [];
+        this.particles = [];
 
-        this.aiming = {
-            isAiming: false,
-            startX: 0, startY: 0,
-            currentX: 0, currentY: 0,
-            minDragDistance: 10
-        };
-
-        this.friction = 0.98;
-        this.bounceCoefficient = 0.75;
-        this.minVelocity = 0.1;
-        this.maxSinkSpeed = 1.2;
-
-        this.currentHoleData = null;
         this.holes = [];
-        this.initializeHoles();
-
-        this.sinking = {
-            isActive: false, scale: 1, alpha: 1,
-            duration: 0, maxDuration: 300, startTime: 0
-        };
-        this.speedWarning = { isActive: false, duration: 0, maxDuration: 500 };
-
-        this.mouseDownHandler = null;
-        this.mouseMoveHandler = null;
-        this.mouseUpHandler = null;
-        this.keydownHandler = null;
-        this.keyupHandler = null;
-        this.keys = {};
-        this.setupInput();
-
-        this.sm = null;
-        this.nesEffects = null;
-        this.courseRoot = null;
-        this.dynamicRoot = null;
-        this.uiRoot = null;
-        this.menuRoot = null;
-        this.pauseRoot = null;
-        this.ballMesh = null;
-        this.ballShadow = null;
-        this.aimRoot = null;
-        this.windmillViews = [];
-        this.gateViews = [];
-        this.barrierViews = [];
-        this._frameKey = '';
-        this._menuKey = '';
-        this._statsKey = '';
-        this._holeBuilt = -1;
-        this.wallThickness = 16;
-        this.wallDepth = 22;
-        this.textureMaps = {};
-
-        this.tickerCallback = null;
-        this.animationFrameId = null;
-        this._useRafLoop = false;
+        for (let i = 0; i < MINIGOLF_HOLE_COUNT; i++) this.holes.push(buildMinigolfHole(i));
+        this.currentHoleData = null;
 
         if (this.isPreview) {
+            this.ctx = canvas.getContext('2d');
             this.drawPreview();
             return;
         }
+
+        this.graphics = new ThreeGraphicsCore(canvas, {
+            width: this.width, height: this.height, backgroundColor: 0x1a3d28, cameraMode: 'playfield2d'
+        });
+        this.setupInput();
         this.initGraphics();
+    }
+
+    sfx(name) {
+        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('minigolf', name);
     }
 
     markReady() {
@@ -104,1821 +98,1523 @@ class MinigolfGame {
     }
 
     async initGraphics() {
-        if (this.isPreview) return;
         try {
             await this.graphics.init();
-            if (!this.graphics?.isInitialized) {
-                this.startFallbackLoop();
-                this.markReady();
-                return;
+            if (!this.graphics.isInitialized || this.isDestroyed) return;
+            const fx = this.graphics.getScreenEffects();
+            if (fx) {
+                fx.crtScanlineIntensity = 0.015;
+                fx.crtVignetteIntensity = 0.12;
+                fx.crtCurvature = 0;
             }
-            this.sm = this.graphics.sprites;
-            this.nesEffects = this.graphics.getScreenEffects();
-            if (this.nesEffects) {
-                this.nesEffects.crtScanlineIntensity = 0.035;
-                this.nesEffects.crtVignetteIntensity = 0.06;
-                this.nesEffects.crtCurvature = 0.008;
-                const u = this.nesEffects.crtPass?.uniforms;
-                if (u?.scanlineIntensity) u.scanlineIntensity.value = 0.035;
-                if (u?.vignetteIntensity) u.vignetteIntensity.value = 0.06;
-                if (u?.curvature) u.curvature.value = 0.008;
-            }
-            if (this.graphics.renderer) {
-                this.graphics.renderer.toneMappingExposure = 1.2;
-                this.graphics.renderer.setClearColor(0x152820, 1);
-            }
-            this.setupStageLights();
-            this.initProcTextures();
-            this.buildStaticScene();
-            this.startGameLoop();
-            this.graphics.start?.();
-            this.syncVisuals();
+            this.effects = fx;
+            this.setupLights();
+            this.stage = new THREE.Group();
+            this.graphics.playfield.add(this.stage);
+            this.wallTextures = {};
+            this.overlay = new GameOverlay(this.canvas, 'minigolf-overlay');
+            this.loadHole(0);
+            this.gameState = 'menu';
+            this.tickerCallback = ({ deltaTime }) => this.gameLoop(deltaTime);
+            this.graphics.getTicker().add(this.tickerCallback);
+            this.graphics.start();
+            this.sync();
         } catch (err) {
             console.error('Mini Golf init failed:', err);
-            this.startFallbackLoop();
         } finally {
             this.markReady();
         }
     }
 
-    setupStageLights() {
-        const lights = this.graphics?.lights;
-        if (!lights) return;
-        if (lights.ambient) {
-            lights.ambient.color.setHex(0x90b898);
-            lights.ambient.intensity = 0.75;
-        }
-        if (lights.key) {
-            lights.key.color.setHex(0xfff5e0);
-            lights.key.intensity = 1.9;
-            lights.key.position.set(120, 260, 700);
-        }
-        if (lights.fill) {
-            lights.fill.color.setHex(0xa8d8ff);
-            lights.fill.intensity = 0.9;
-            lights.fill.position.set(this.width * 0.75, -this.height * 0.4, 400);
-        }
-        if (lights.rim) {
-            lights.rim.color.setHex(0x88ffaa);
-            lights.rim.intensity = 0.7;
-            lights.rim.position.set(-280, 20, 360);
-        }
+    setupLights() {
+        const { renderer, lights } = this.graphics;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMappingExposure = 1.02;
+        lights.ambient.color.setHex(0xbfd4ff);
+        lights.ambient.intensity = 1.15;
+        lights.fill.intensity = 0;
+        lights.rim.intensity = 0.35;
+        const key = lights.key;
+        key.color.setHex(0xfff0d0);
+        key.intensity = 2.6;
+        key.position.set(160, -80, 620);
+        key.target.position.set(400, -300, 0);
+        this.graphics.scene.add(key.target);
+        key.castShadow = true;
+        key.shadow.mapSize.set(2048, 2048);
+        key.shadow.bias = -0.0008;
+        key.shadow.normalBias = 1.2;
+        Object.assign(key.shadow.camera, { left: -560, right: 560, top: 460, bottom: -460, near: 50, far: 1300 });
+        key.shadow.camera.updateProjectionMatrix();
     }
 
-    makeCanvasTexture(draw, size = 64) {
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        draw(ctx, size);
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.magFilter = THREE.NearestFilter;
-        tex.minFilter = THREE.NearestFilter;
-        return tex;
-    }
+    // ── Building a hole ─────────────────────────────────────────────
 
-    initProcTextures() {
-        if (!window.THREE) return;
-        this.textureMaps.grass = this.makeCanvasTexture((ctx, s) => {
-            ctx.fillStyle = '#3f8a4e';
-            ctx.fillRect(0, 0, s, s);
-            for (let i = 0; i < 40; i++) {
-                ctx.fillStyle = Math.random() > 0.5 ? '#357844' : '#4c9a5c';
-                ctx.fillRect(Math.random() * s, Math.random() * s, 2 + Math.random() * 2, 2 + Math.random() * 3);
-            }
-        }, 64);
-        this.textureMaps.grass.repeat.set(8, 6);
-
-        this.textureMaps.sand = this.makeCanvasTexture((ctx, s) => {
-            ctx.fillStyle = '#e6d2a0';
-            ctx.fillRect(0, 0, s, s);
-            for (let i = 0; i < 50; i++) {
-                ctx.fillStyle = Math.random() > 0.5 ? '#d4c090' : '#f0e2b8';
-                ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 2, 1 + Math.random() * 2);
-            }
-        }, 32);
-
-        this.textureMaps.water = this.makeCanvasTexture((ctx, s) => {
-            ctx.fillStyle = '#2a7a9a';
-            ctx.fillRect(0, 0, s, s);
-            ctx.strokeStyle = 'rgba(120,200,230,0.35)';
-            ctx.lineWidth = 2;
-            for (let i = 0; i < 4; i++) {
-                ctx.beginPath();
-                ctx.arc(8 + i * 8, 10 + i * 6, 5, 0, Math.PI * 1.5);
-                ctx.stroke();
-            }
-        }, 32);
-
-        this.textureMaps.wood = this.makeCanvasTexture((ctx, s) => {
-            ctx.fillStyle = '#8b5a3c';
-            ctx.fillRect(0, 0, s, s);
-            ctx.strokeStyle = '#6b4423';
-            for (let y = 3; y < s; y += 5) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(s, y + (Math.random() * 2 - 1));
-                ctx.stroke();
-            }
-        }, 32);
-    }
-
-    pointerToPlayfield(clientX, clientY) {
-        if (this.graphics?.screenToPlayfield) {
-            const hit = this.graphics.screenToPlayfield(clientX, clientY);
-            if (hit) return hit;
+    /** Visual ground height; the ball rides on it. */
+    heightAt(x, y) {
+        let h = 0;
+        for (const m of this.currentHoleData.mounds) {
+            const d = Math.hypot(x - m.x, y - m.y);
+            const t = Math.max(0, Math.min(1, (m.r - d) / (m.r - (m.flat || 0))));
+            h += Math.sign(m.force) * Math.min(24, Math.abs(m.force) * 320) * t * t * (3 - 2 * t) * (m.force < 0 ? 0.85 : 1);
         }
-        const rect = this.canvas.getBoundingClientRect();
-        const scaleX = this.width / (rect.width || this.width);
-        const scaleY = this.height / (rect.height || this.height);
-        return {
-            x: (clientX - rect.left) * scaleX,
-            y: (clientY - rect.top) * scaleY
+        return h;
+    }
+
+    disposeStage() {
+        this.stage.traverse((o) => {
+            o.geometry?.dispose();
+            const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+            mats.forEach((m) => {
+                if (m.map && !m.map.userData.shared) m.map.dispose();
+                m.dispose();
+            });
+        });
+        this.stage.clear();
+    }
+
+    mat(color, opts = {}) {
+        return new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.05, ...opts });
+    }
+
+    mesh(geometry, material, x, y, z, parent = this.stage) {
+        const m = new THREE.Mesh(geometry, material);
+        m.position.set(x, -y, z);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        parent.add(m);
+        return m;
+    }
+
+    /** Cylinder standing on the course (Three's cylinders point along Y). */
+    post(rTop, rBottom, h, material, x, y, z, parent = this.stage, segments = 20) {
+        const g = new THREE.CylinderGeometry(rTop, rBottom, h, segments);
+        g.rotateX(Math.PI / 2);
+        return this.mesh(g, material, x, y, z + h / 2, parent);
+    }
+
+    canvasTexture(w, h, draw) {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        draw(c.getContext('2d'), w, h);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 8;
+        return t;
+    }
+
+    random(seed) {
+        let a = seed;
+        return () => {
+            a = (a * 16807) % 2147483647;
+            return a / 2147483647;
         };
     }
 
-    startFallbackLoop() {
-        this._useRafLoop = true;
-        this.animationFrameId = requestAnimationFrame((t) => this.gameLoop(16.67));
-    }
-
-    startGameLoop() {
-        const ticker = this.graphics?.getTicker?.();
-        if (ticker) {
-            this._useRafLoop = false;
-            this.tickerCallback = () => this.gameLoop(16.67);
-            ticker.add(this.tickerCallback);
-        } else {
-            this.startFallbackLoop();
-        }
-    }
-
-    gameLoop(deltaTime) {
-        if (this.isDestroyed) return;
-        const validDelta = deltaTime > 0 && deltaTime < 100 ? deltaTime : 16.67;
-        this.update(validDelta);
-        if (!this.isPreview) this.syncVisuals();
-        if (this._useRafLoop) {
-            this.animationFrameId = requestAnimationFrame(() => this.gameLoop(16.67));
-        }
-    }
-
-    buildStaticScene() {
-        if (!this.sm) return;
-        const bg = this.graphics.getLayer('background');
-        const fg = this.graphics.getLayer('foreground');
-        const ui = this.graphics.getLayer('ui');
-
-        this.roomBg = this.sm.createRect(this.width + 100, this.height + 100, 0x143020, {
-            depth: 2, unlit: true, x: -50, y: -50, z: -40
+    loadHole(index) {
+        this.currentHole = index;
+        this.currentHoleData = this.holes[index];
+        const hole = this.currentHoleData;
+        Object.assign(this.ball, {
+            x: hole.startX, y: hole.startY, vx: 0, vy: 0, isMoving: false,
+            lastX: hole.startX, lastY: hole.startY, safeX: hole.startX, safeY: hole.startY, inSand: false, lipped: false
         });
-        bg.addChild(this.roomBg);
-
-        this.courseRoot = this.sm.createGroup();
-        fg.addChild(this.courseRoot);
-
-        this.dynamicRoot = this.sm.createGroup();
-        fg.addChild(this.dynamicRoot);
-
-        this.aimRoot = this.sm.createGroup();
-        fg.addChild(this.aimRoot);
-
-        this.uiRoot = this.sm.createGroup();
-        ui.addChild(this.uiRoot);
-        this.menuRoot = this.sm.createGroup();
-        ui.addChild(this.menuRoot);
-        this.pauseRoot = this.sm.createGroup();
-        ui.addChild(this.pauseRoot);
-
-        this.rebuildPause();
-        this.rebuildMenu();
-    }
-
-    clearGroup(group) {
-        if (!group) return;
-        group.removeChildren();
-    }
-
-    loadHole(holeIndex) {
-        if (holeIndex >= this.holes.length) {
-            this.gameOver();
-            return;
-        }
-        this.currentHoleData = this.holes[holeIndex];
-        this.ball.x = this.currentHoleData.startX;
-        this.ball.y = this.currentHoleData.startY;
-        this.ball.vx = 0;
-        this.ball.vy = 0;
-        this.ball.isMoving = false;
         this.strokesOnHole = 0;
         this.sinking.isActive = false;
-        this.speedWarning.isActive = false;
-        this._holeBuilt = -1;
-        this._frameKey = '';
-        this._statsKey = '';
-        this.rebuildHoleScene();
+        this.aiming.isAiming = false;
+        this.message = null;
+        this.particles = [];
+        if (this.stage) this.buildHole();
     }
 
-    rebuildHoleScene() {
-        if (!this.sm || !this.courseRoot || !this.currentHoleData) return;
-        this.clearGroup(this.courseRoot);
-        this.clearGroup(this.dynamicRoot);
-        this.windmillViews = [];
-        this.gateViews = [];
-        this.barrierViews = [];
-        this.ballMesh = null;
-        this.ballShadow = null;
-
+    buildHole() {
+        this.disposeStage();
         const hole = this.currentHoleData;
-        const bounds = this.getHoleBounds(hole);
+        const theme = MG_THEMES[hole.theme];
+        this.rand = this.random(991 + this.currentHole * 37);
+        this.movers = [];
+        this.bumperViews = new Map();
+        this.spinning = [];
 
-        // Soft apron around course
-        this.courseRoot.addChild(this.sm.createRect(
-            bounds.w + 80, bounds.h + 80, 0x2a5538, {
-                depth: 4, pbr: true, metalness: 0.05, roughness: 0.9,
-                x: bounds.x - 40, y: bounds.y - 40, z: -18
-            }
-        ));
+        const xs = hole.outline.map((p) => p[0]);
+        const ys = hole.outline.map((p) => p[1]);
+        this.bounds = { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
+        const b = this.bounds;
+        // Negative tilt looks from the player's side; the frame is then tightened
+        this.graphics.framePlayfield(b.x1 - 30, b.y1 - 40, b.x2 - b.x1 + 60, b.y2 - b.y1 + 58, 0, -2.4);
+        const cam = this.graphics.camera;
+        cam.updateMatrixWorld();
+        let reach = 0;
+        hole.outline.forEach(([x, y]) => {
+            const v = new THREE.Vector3(x, -y, 18).project(cam);
+            reach = Math.max(reach, Math.abs(v.x), Math.abs(v.y));
+        });
+        const half = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * (reach / 0.9);
+        cam.fov = THREE.MathUtils.radToDeg(Math.atan(half)) * 2;
+        cam.updateProjectionMatrix();
+        this.graphics.renderer.setClearColor(theme.sky, 1);
 
-        // Main green
-        const grassOpts = {
-            depth: 6, pbr: true, metalness: 0.05, roughness: 0.85,
-            emissive: 0x0a2810, emissiveIntensity: 0.08,
-            x: bounds.x, y: bounds.y, z: -12
-        };
-        if (this.textureMaps.grass) {
-            grassOpts.map = this.textureMaps.grass;
+        this.buildGround(theme);
+        this.buildGreen(hole, theme);
+        this.buildWalls(hole, theme);
+        this.buildWater(hole);
+        this.buildCup(hole);
+        this.buildParts(hole, theme);
+        this.buildProps(hole, theme);
+        this.buildBall();
+    }
+
+    buildGround(theme) {
+        const tex = this.canvasTexture(1600, 1200, (ctx, w, h) => MG_PAINT.ground(ctx, w, h, theme.ground, this.rand));
+        const ground = this.mesh(new THREE.PlaneGeometry(1600, 1200), this.mat(0xffffff, { map: tex, roughness: 0.95 }), 400, 300, -26);
+        ground.castShadow = false;
+        if (theme.ground === 'lava') {
+            ground.material.emissive.setHex(0xffffff);
+            ground.material.emissiveMap = tex;
+            ground.material.emissiveIntensity = 0.55;
         }
-        const green = this.sm.createRect(bounds.w, bounds.h, 0x3f8a4e, grassOpts);
-        this.courseRoot.addChild(green);
-
-        // Hazards first (under walls)
-        (hole.obstacles || []).forEach((obs) => this.addStaticObstacle(obs));
-
-        // Walls
-        (hole.walls || []).forEach((wall) => this.addWall(wall));
-
-        // Cup
-        const cupR = hole.holeRadius;
-        this.courseRoot.addChild(this.sm.createCircle(cupR * 1.15, 0x0a1008, {
-            depth: 4, pbr: true, metalness: 0.2, roughness: 0.7,
-            origin: 'center',
-            x: hole.holeX, y: hole.holeY, z: -8
-        }));
-        this.courseRoot.addChild(this.sm.createCircle(cupR * 0.85, 0x050505, {
-            depth: 8, pbr: true, metalness: 0.1, roughness: 0.9,
-            origin: 'center',
-            x: hole.holeX, y: hole.holeY, z: -10
-        }));
-
-        // Flag pole + flag
-        const pole = this.sm.createRect(2.5, 36, 0xdddddd, {
-            depth: 2.5, pbr: true, metalness: 0.6, roughness: 0.3,
-            origin: 'center',
-            x: hole.holeX + cupR + 4, y: hole.holeY - 10, z: 8
-        });
-        this.courseRoot.addChild(pole);
-        const flag = this.sm.createRect(16, 10, 0xe03030, {
-            depth: 1.5, pbr: true, metalness: 0.1, roughness: 0.55,
-            emissive: 0x801010, emissiveIntensity: 0.2,
-            origin: 'topleft',
-            x: hole.holeX + cupR + 5, y: hole.holeY - 26, z: 10
-        });
-        this.courseRoot.addChild(flag);
-
-        // Break zone hints (subtle)
-        (hole.breakZones || []).forEach((zone) => {
-            this.courseRoot.addChild(this.sm.createCircle(zone.radius, 0xffffaa, {
-                depth: 1, unlit: true, alpha: 0.08,
-                origin: 'center',
-                x: zone.x, y: zone.y, z: -6
-            }));
-        });
-
-        // Ball + shadow in dynamic root
-        this.ballShadow = this.sm.createCircle(this.ball.radius * 0.95, 0x000000, {
-            depth: 1, unlit: true, alpha: 0.3,
-            origin: 'center', z: -4
-        });
-        this.dynamicRoot.addChild(this.ballShadow);
-
-        this.ballMesh = this.sm.createCircle(this.ball.radius, 0xf5f5f5, {
-            depth: this.ball.radius * 1.6,
-            sphere: true,
-            pbr: true,
-            metalness: 0.15,
-            roughness: 0.35,
-            emissive: 0x888888,
-            emissiveIntensity: 0.05,
-            origin: 'center',
-            z: 6
-        });
-        this.dynamicRoot.addChild(this.ballMesh);
-
-        // Moving obstacle views
-        (hole.obstacles || []).forEach((obs) => this.addDynamicObstacle(obs));
-
-        this._holeBuilt = this.currentHole;
-        this._frameKey = '';
     }
 
-    getHoleBounds(hole) {
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        (hole.walls || []).forEach(([x1, y1, x2, y2]) => {
-            minX = Math.min(minX, x1, x2);
-            minY = Math.min(minY, y1, y2);
-            maxX = Math.max(maxX, x1, x2);
-            maxY = Math.max(maxY, y1, y2);
+    buildGreen(hole, theme) {
+        const S = 2;
+        const tex = this.canvasTexture(800 * S, 600 * S, (ctx) => {
+            ctx.scale(S, S);
+            MG_PAINT.green(ctx, hole, theme, this.rand);
         });
-        if (!isFinite(minX)) {
-            return { x: 40, y: 40, w: this.width - 80, h: this.height - 80 };
+        const geo = new THREE.PlaneGeometry(800, 600, 160, 120);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            pos.setZ(i, this.heightAt(pos.getX(i) + 400, 300 - pos.getY(i)));
         }
-        const pad = 8;
-        return {
-            x: minX - pad,
-            y: minY - pad,
-            w: (maxX - minX) + pad * 2,
-            h: (maxY - minY) + pad * 2
-        };
+        geo.computeVertexNormals();
+        const green = this.mesh(geo, this.mat(0xffffff, { map: tex, roughness: 0.92, alphaTest: 0.5 }), 400, 300, 0);
+        green.castShadow = false;
     }
 
-    addWall(wall) {
-        const [x1, y1, x2, y2] = wall;
-        const dx = x2 - x1, dy = y2 - y1;
-        const length = Math.hypot(dx, dy) || 1;
-        const angle = Math.atan2(dy, dx);
-        const midX = (x1 + x2) / 2;
-        const midY = (y1 + y2) / 2;
-        const opts = {
-            depth: this.wallDepth,
-            pbr: true,
-            metalness: 0.25,
-            roughness: 0.55,
-            emissive: 0x2a1808,
-            emissiveIntensity: 0.05,
-            origin: 'center',
-            x: midX,
-            y: midY,
-            z: 2
-        };
-        if (this.textureMaps.wood) opts.map = this.textureMaps.wood;
-        const mesh = this.sm.createRect(length, this.wallThickness, 0x8b5a3c, opts);
-        mesh.rotation = angle;
-        this.courseRoot.addChild(mesh);
+    wallTexture(name, spec) {
+        if (!this.wallTextures[name]) {
+            const t = this.canvasTexture(256, 128, (ctx, w, h) => MG_PAINT.wall(ctx, w, h, spec, this.random(7)));
+            t.wrapS = THREE.RepeatWrapping;
+            t.wrapT = THREE.RepeatWrapping;
+            t.userData.shared = true;
+            this.wallTextures[name] = t;
+        }
+        return this.wallTextures[name];
+    }
 
-        // Lighter top cap
-        const top = this.sm.createRect(length, this.wallThickness * 0.55, 0xa67c52, {
-            depth: 4,
-            pbr: true,
-            metalness: 0.2,
-            roughness: 0.5,
-            origin: 'center',
-            x: midX,
-            y: midY,
-            z: this.wallDepth / 2 + 2
+    buildWalls(hole, theme) {
+        const side = this.mat(0xffffff, { map: this.wallTexture(hole.theme, theme.wall), roughness: 0.7 });
+        const cap = this.mat(theme.trim, {
+            roughness: 0.45, metalness: hole.theme === 'brass' ? 0.6 : 0.08,
+            emissive: hole.theme === 'lava' ? 0xff4a10 : 0x000000, emissiveIntensity: 0.55
         });
-        top.rotation = angle;
-        this.courseRoot.addChild(top);
+        const half = MinigolfPhysics.GOLF.WALL_HALF;
+        const outer = hole.outline.length;
+        const joints = new Map();
+        hole.walls.forEach(([x1, y1, x2, y2], i) => {
+            const len = Math.hypot(x2 - x1, y2 - y1);
+            const bottom = i < outer ? -26 : -2;
+            const height = 15 - bottom;
+            const geo = new THREE.BoxGeometry(len, half * 2, height);
+            const uv = geo.attributes.uv;
+            // Faces: 0-3 ends, 4-7 far/near sides follow; scale along the length
+            for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (len / 64), uv.getY(k) * (height / 32));
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2;
+            const rot = -Math.atan2(y2 - y1, x2 - x1);
+            this.mesh(geo, side, mx, my, bottom + height / 2).rotation.z = rot;
+            this.mesh(new THREE.BoxGeometry(len, half * 2 + 2, 3), cap, mx, my, 16.5).rotation.z = rot;
+            [[x1, y1], [x2, y2]].forEach(([x, y]) => {
+                const key = `${x},${y}`;
+                if (!joints.has(key) || joints.get(key).bottom > bottom) joints.set(key, { x, y, bottom });
+            });
+        });
+        const many = joints.size > 40;
+        joints.forEach(({ x, y, bottom }) => {
+            this.post(half, half, 15 - bottom, side, x, y, bottom, this.stage, 12);
+            this.post(half + 1, half + 1, 3.2, cap, x, y, 15, this.stage, 12);
+            if (!many) this.post(half + 2.5, half + 2.5, 3, cap, x, y, 18, this.stage, 14);
+        });
+        hole.islands.forEach((poly) => {
+            const shape = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, -y)));
+            const tex = this.canvasTexture(1600, 1200, (ctx) => {
+                ctx.scale(2, 2);
+                MG_PAINT.infield(ctx, this.rand);
+            });
+            tex.repeat.set(1 / 800, 1 / 600);
+            tex.wrapT = THREE.RepeatWrapping;
+            this.mesh(new THREE.ShapeGeometry(shape), this.mat(0xffffff, { map: tex }), 0, 0, 13);
+        });
     }
 
-    addStaticObstacle(obs) {
-        if (obs.type === 'sand') {
-            // Flat disc (no cylinder UVs) — warm matte sand
-            this.courseRoot.addChild(this.sm.createCircle(obs.radius, 0xe8d4a0, {
-                depth: 2.5, segments: 48,
-                pbr: true, metalness: 0.04, roughness: 0.92,
-                emissive: 0x3a3010, emissiveIntensity: 0.06,
-                origin: 'center', x: obs.x, y: obs.y, z: -9
-            }));
-            this.courseRoot.addChild(this.sm.createCircle(obs.radius * 0.72, 0xd4c090, {
-                depth: 2, segments: 40,
-                pbr: true, metalness: 0.04, roughness: 0.92,
-                origin: 'center', x: obs.x, y: obs.y, z: -8.5
-            }));
-        } else if (obs.type === 'water') {
-            const waterOpts = {
-                depth: 3.5, segments: 48,
-                pbr: true, metalness: 0.45, roughness: 0.22,
-                emissive: 0x0a4060, emissiveIntensity: 0.3,
-                origin: 'center', x: obs.x, y: obs.y, z: -9
-            };
-            if (obs.width && obs.height) {
-                this.courseRoot.addChild(this.sm.createRect(obs.width, obs.height, 0x2a88b0, {
-                    depth: 3.5, pbr: true, metalness: 0.45, roughness: 0.22,
-                    emissive: 0x0a4060, emissiveIntensity: 0.3,
-                    origin: 'center', x: obs.x, y: obs.y, z: -9
-                }));
+    buildWater(hole) {
+        this.waterMats = [];
+        hole.water.forEach((w) => {
+            const tex = this.canvasTexture(256, 256, (ctx, a, b) => MG_PAINT.caustics(ctx, a, b, this.random(17)));
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            let geo;
+            if (w.w) {
+                geo = new THREE.PlaneGeometry(w.w - 6, w.h - 6);
+                tex.repeat.set(w.w / 130, w.h / 130);
             } else {
-                this.courseRoot.addChild(this.sm.createCircle(obs.radius, 0x2a88b0, waterOpts));
-                this.courseRoot.addChild(this.sm.createCircle(obs.radius * 0.55, 0x4aa8d0, {
-                    ...waterOpts, depth: 2, z: -8.2, emissiveIntensity: 0.2
-                }));
+                geo = new THREE.RingGeometry(w.inner ? w.inner + 3 : 0, w.r - 3, 72, 1);
+                tex.repeat.set(w.r / 65, w.r / 65);
             }
-        } else if (obs.type === 'brick') {
-            this.courseRoot.addChild(this.sm.createRect(obs.width || 60, obs.height || 20, 0xb85450, {
-                depth: 14, pbr: true, metalness: 0.15, roughness: 0.7,
-                origin: 'center', x: obs.x, y: obs.y, z: 2
-            }));
-        } else if (obs.type === 'plank' || obs.type === 'bridge') {
-            const w = obs.width || 80;
-            const h = obs.height || 30;
-            this.courseRoot.addChild(this.sm.createRect(w, h, 0x8b5a3c, {
-                depth: 10, pbr: true, metalness: 0.2, roughness: 0.6,
-                map: this.textureMaps.wood,
-                origin: 'center', x: obs.x, y: obs.y, z: 1
-            }));
-        } else if (obs.type === 'ramp' || obs.type === 'slope') {
-            const w = obs.width || 80;
-            const h = obs.height || 30;
-            this.courseRoot.addChild(this.sm.createRect(w, h, 0xa67c52, {
-                depth: 12, pbr: true, metalness: 0.15, roughness: 0.6,
-                origin: 'center', x: obs.x, y: obs.y, z: 4
-            }));
-        } else if (obs.type === 'jumpPad') {
-            this.courseRoot.addChild(this.sm.createCircle(obs.radius || 25, 0xff6b6b, {
-                depth: 8, pbr: true, metalness: 0.3, roughness: 0.4,
-                emissive: 0x802020, emissiveIntensity: 0.25,
-                origin: 'center', x: obs.x, y: obs.y, z: 2
-            }));
-        }
-    }
-
-    addDynamicObstacle(obs) {
-        if (obs.type === 'windmill') {
-            const root = this.sm.createGroup({ x: obs.x, y: obs.y, z: 6 });
-            root.addChild(this.sm.createCircle(obs.radius * 0.28, 0x8b4513, {
-                depth: 12, pbr: true, metalness: 0.2, roughness: 0.55,
-                origin: 'center', x: 0, y: 0, z: 0
-            }));
-            const blades = [];
-            for (let i = 0; i < (obs.blades || 4); i++) {
-                const blade = this.sm.createRect(obs.radius * 0.85, 5, 0x654321, {
-                    depth: 4, pbr: true, metalness: 0.15, roughness: 0.5,
-                    origin: 'center', x: obs.radius * 0.45, y: 0, z: 2
-                });
-                blades.push(blade);
-                root.addChild(blade);
-            }
-            this.dynamicRoot.addChild(root);
-            this.windmillViews.push({ root, blades, obs });
-        } else if (obs.type === 'movingGate') {
-            const gate = this.sm.createRect(obs.width, obs.height, 0x8b4513, {
-                depth: 12, pbr: true, metalness: 0.2, roughness: 0.55,
-                origin: 'center', x: obs.x, y: obs.y, z: 4
+            const mat = new THREE.MeshBasicMaterial({
+                map: tex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false
             });
-            this.dynamicRoot.addChild(gate);
-            this.gateViews.push({ mesh: gate, obs });
-        } else if (obs.type === 'rotatingBarrier') {
-            const length = obs.length || 80;
-            const thickness = obs.thickness || 8;
-            const bar = this.sm.createRect(length, thickness, 0xb85450, {
-                depth: 12, pbr: true, metalness: 0.15, roughness: 0.65,
-                origin: 'center',
-                x: obs.pivotX, y: obs.pivotY, z: 4
-            });
-            this.dynamicRoot.addChild(bar);
-            this.barrierViews.push({ mesh: bar, obs });
-        }
-    }
-
-    syncVisuals() {
-        if (!this.graphics?.isInitialized || this.isDestroyed) return;
-
-        const inMenu = this.gameState === 'menu' || this.gameState === 'gameOver';
-        if (this.courseRoot) this.courseRoot.visible = !inMenu;
-        if (this.dynamicRoot) this.dynamicRoot.visible = !inMenu;
-        if (this.aimRoot) this.aimRoot.visible = !inMenu;
-        if (this.pauseRoot) this.pauseRoot.visible = this.gameState === 'paused';
-
-        const menuKey = `${this.gameState}:${this.score}`;
-        if (this.menuRoot) {
-            if (inMenu && menuKey !== this._menuKey) {
-                this._menuKey = menuKey;
-                this.rebuildMenu();
+            const m = this.mesh(geo, mat, w.x, w.y, 0.6);
+            m.castShadow = false;
+            this.waterMats.push(mat);
+        });
+        hole.bridges.forEach((br) => {
+            const along = br.w >= br.h;
+            const plank = [this.mat(0xb07a48), this.mat(0x9a673a), this.mat(0xbf8a58)];
+            const n = Math.round((along ? br.w : br.h) / 9);
+            for (let i = 0; i < n; i++) {
+                const o = ((i + 0.5) / n - 0.5) * (along ? br.w : br.h);
+                const geo = along ? new THREE.BoxGeometry(br.w / n - 1, br.h, 2) : new THREE.BoxGeometry(br.w, br.h / n - 1, 2);
+                this.mesh(geo, plank[i % 3], br.x + (along ? o : 0), br.y + (along ? 0 : o), 0.2);
             }
-            this.menuRoot.visible = inMenu;
-        }
-
-        if (!inMenu && this.currentHoleData) {
-            if (this._holeBuilt !== this.currentHole) this.rebuildHoleScene();
-            this.frameCamera();
-            this.syncBall();
-            this.syncMovers();
-            this.syncAim();
-            this.syncHud();
-            this.updateStatsPanel();
-        }
+        });
     }
 
-    frameCamera() {
-        if (!this.graphics?.framePlayfield || !this.currentHoleData) return;
-        const b = this.getHoleBounds(this.currentHoleData);
-        const key = `h${this.currentHole}:${b.x}:${b.y}:${b.w}:${b.h}`;
-        if (key === this._frameKey) return;
-        this._frameKey = key;
-        this.graphics.framePlayfield(b.x - 24, b.y - 24, b.w + 48, b.h + 48, 14, 0.18);
+    buildCup(hole) {
+        const R = MinigolfPhysics.GOLF.CUP_R;
+        const z = this.heightAt(hole.holeX, hole.holeY);
+        const tube = new THREE.CylinderGeometry(R, R, 24, 40, 1, true);
+        tube.rotateX(Math.PI / 2);
+        const inside = this.mesh(tube, this.mat(0x8b8f93, { side: THREE.BackSide, roughness: 0.4, metalness: 0.4 }), hole.holeX, hole.holeY, z - 12);
+        inside.castShadow = false;
+        this.mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshBasicMaterial({ color: 0x050607 }), hole.holeX, hole.holeY, z - 23).castShadow = false;
+        const lip = this.mesh(new THREE.RingGeometry(R - 0.6, R + 2.2, 48), new THREE.MeshBasicMaterial({ color: 0xffffff }), hole.holeX, hole.holeY, z + 0.5);
+        lip.castShadow = false;
+
+        this.flag = new THREE.Group();
+        this.flag.position.set(hole.holeX, -hole.holeY, z);
+        this.stage.add(this.flag);
+        const pole = this.post(1.1, 1.1, 74, this.mat(0xf8f8f2, { roughness: 0.3, transparent: true }), 0, 0, -16, this.flag, 10);
+        const cloth = new THREE.PlaneGeometry(30, 18, 10, 1);
+        cloth.translate(16, 0, 0);
+        this.cloth = this.mesh(cloth, this.mat(0xe5243f, { side: THREE.DoubleSide, roughness: 0.6, transparent: true }), 0, 0, 50, this.flag);
+        this.cloth.rotation.x = 0.5;
+        this.flagParts = [pole, this.cloth];
     }
 
-    syncBall() {
-        if (!this.ballMesh) return;
-        this.ballMesh.x = this.ball.x;
-        this.ballMesh.y = this.ball.y;
-        if (this.ballShadow) {
-            this.ballShadow.x = this.ball.x + 2;
-            this.ballShadow.y = this.ball.y + 3;
+    buildParts(hole, theme) {
+        hole.bumpers.forEach((b) => {
+            const g = new THREE.Group();
+            g.position.set(b.x, -b.y, 0);
+            this.stage.add(g);
+            if (b.dead) {
+                const stone = this.mat(0x9b9484);
+                this.post(b.r, b.r + 1, 30, stone, 0, 0, 0, g);
+                this.post(b.r + 3, b.r + 1, 6, stone, 0, 0, 30, g);
+                this.post(0, b.r + 3, 18, this.mat(0xb3372f), 0, 0, 36, g);
+                return;
+            }
+            const hue = [0xff3d6e, 0x35c6ff, 0xffc21a, 0x8f6bff][Math.floor(b.x + b.y) % 4];
+            this.post(b.r * 0.82, b.r, 11, this.mat(0xf3f3f3, { roughness: 0.35 }), 0, 0, 0, g, 28);
+            const glow = this.mat(hue, { emissive: hue, emissiveIntensity: 0.45, roughness: 0.3 });
+            this.post(b.r * 1.02, b.r * 0.9, 5, glow, 0, 0, 11, g, 28);
+            this.post(b.r * 0.62, b.r * 0.95, 4, this.mat(0xffffff, { roughness: 0.25 }), 0, 0, 16, g, 28);
+            this.post(b.r * 0.3, b.r * 0.5, 2.5, glow, 0, 0, 20, g, 20);
+            this.bumperViews.set(b, { g, glow, hit: 0 });
+        });
+
+        hole.pipes.forEach((p) => {
+            const color = this.mat(p.color, { roughness: 0.28, metalness: 0.15, emissive: p.color, emissiveIntensity: 0.18 });
+            const ring = (x, y, r) => {
+                this.mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color: 0x08090c }), x, y, 0.8).castShadow = false;
+                this.mesh(new THREE.TorusGeometry(r + 2, 3.6, 12, 36), color, x, y, 2);
+            };
+            ring(p.x, p.y, p.r - 1);
+            ring(p.outX, p.outY, p.r - 3);
+            const arrow = new THREE.Shape([[26, 0], [17, 8], [17, -8]].map(([x, y]) => new THREE.Vector2(x, y)));
+            const a = this.mesh(new THREE.ShapeGeometry(arrow), new THREE.MeshBasicMaterial({ color: p.color }), p.outX, p.outY, 1.4);
+            a.rotation.z = -p.outAngle;
+            a.castShadow = false;
+        });
+
+        hole.boosts.forEach((b) => {
+            const along = Math.abs(Math.cos(b.angle)) > 0.5 ? b.w : b.h;
+            const across = Math.abs(Math.cos(b.angle)) > 0.5 ? b.h : b.w;
+            for (let i = 0; i < 3; i++) {
+                const s = across * 0.34;
+                const shape = new THREE.Shape([[-6, -s], [4, -s], [14, 0], [4, s], [-6, s], [4, 0]].map(([x, y]) => new THREE.Vector2(x, y)));
+                const mat = new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true });
+                const o = (i - 1) * (along / 3);
+                const m = this.mesh(new THREE.ShapeGeometry(shape), mat, b.x + Math.cos(b.angle) * o, b.y + Math.sin(b.angle) * o, 1);
+                m.rotation.z = -b.angle;
+                m.castShadow = false;
+                this.spinning.push((t) => { mat.opacity = 0.3 + 0.7 * Math.max(0, Math.sin(t * 0.14 - i * 1.1)); });
+            }
+        });
+
+        hole.spinners.forEach((s) => this.buildSpinner(s));
+        hole.sliders.forEach((s) => this.buildSlider(s, theme));
+    }
+
+    buildSpinner(s) {
+        const g = new THREE.Group();
+        g.position.set(s.x, -s.y, 0);
+        this.stage.add(g);
+        const inner = s.inner || 0;
+        const armLen = s.len - inner;
+        for (let i = 0; i < s.arms; i++) {
+            const arm = new THREE.Group();
+            arm.rotation.z = -(i * Math.PI * 2) / s.arms;
+            g.add(arm);
+            const mid = inner + armLen / 2;
+            if (s.look === 'sword') {
+                this.mesh(new THREE.BoxGeometry(armLen, 7, 3), this.mat(0xdfe8f0, { metalness: 0.9, roughness: 0.2 }), mid, 0, 9, arm);
+                this.mesh(new THREE.BoxGeometry(5, 22, 5), this.mat(0xe0b040, { metalness: 0.8, roughness: 0.3 }), inner + 4, 0, 9, arm);
+            } else if (s.look === 'gear') {
+                const brass = this.mat(0xd9a441, { metalness: 0.75, roughness: 0.3 });
+                this.mesh(new THREE.BoxGeometry(armLen, 8, 8), brass, mid, 0, 9, arm);
+                for (let k = 1; k < 5; k++) this.post(3, 3, 3, this.mat(0x7a5317, { metalness: 0.7 }), inner + (armLen * k) / 5, 0, 13, arm, 6);
+            } else {
+                this.mesh(new THREE.BoxGeometry(armLen, 7, 7), this.mat(0x7d5330), mid, 0, 9, arm);
+                const cloth = this.mat(i % 2 ? 0xe04848 : 0xf7f1e2, { side: THREE.DoubleSide });
+                this.mesh(new THREE.BoxGeometry(armLen * 0.66, 20, 1.5), cloth, inner + armLen * 0.62, 12, 13, arm);
+                for (let k = 0; k < 5; k++) this.mesh(new THREE.BoxGeometry(1.8, 21, 2.4), this.mat(0x6a4526), inner + armLen * (0.34 + k * 0.145), 12, 14, arm);
+            }
         }
-        if (this.sinking.isActive) {
-            this.ballMesh.scale = this.sinking.scale;
-            this.ballMesh.alpha = this.sinking.alpha;
-            this.ballMesh.z = 6 * this.sinking.scale;
-            if (this.ballShadow) this.ballShadow.alpha = 0.3 * this.sinking.alpha;
+        if (!inner) {
+            const hub = s.look === 'gear' ? this.mat(0xb07d2a, { metalness: 0.75, roughness: 0.3 }) : this.mat(0xc8503c);
+            this.post(13, 15, 18, hub, 0, 0, 0, g);
+            this.post(4, 13, 12, this.mat(0xf2e6cc), 0, 0, 18, g);
+            if (s.look === 'gear') {
+                for (let k = 0; k < 12; k++) {
+                    const a = (k / 12) * Math.PI * 2;
+                    this.mesh(new THREE.BoxGeometry(7, 5, 10), hub, Math.cos(a) * 17, Math.sin(a) * 17, 9, g).rotation.z = -a;
+                }
+            }
+        }
+        this.movers.push((time) => { g.rotation.z = -((s.rot || 0) + s.speed * time); });
+    }
+
+    buildSlider(s, theme) {
+        const g = new THREE.Group();
+        this.stage.add(g);
+        if (s.look === 'car' || s.look === 'truck') {
+            const dir = Math.sign(s.x2 - s.x1) || 1;
+            const paint = this.mat(s.look === 'truck' ? (s.w > 130 ? 0x2f7de1 : 0xe8a01c) : 0xe23b3b, { roughness: 0.3, metalness: 0.25 });
+            const glass = this.mat(0x16222e, { roughness: 0.1, metalness: 0.4 });
+            const tyre = this.mat(0x15171a);
+            [-0.32, 0.32].forEach((fx) => [-1, 1].forEach((fy) => this.mesh(new THREE.BoxGeometry(15, 5, 10), tyre, fx * s.w, (fy * (s.h - 3)) / 2, 5, g)));
+            if (s.look === 'truck') {
+                this.mesh(new THREE.BoxGeometry(s.w * 0.7, s.h - 3, 26), this.mat(0xf2f4f6), -s.w * 0.14, 0, 18, g);
+                for (let i = 0; i < 6; i++) this.mesh(new THREE.BoxGeometry(2, s.h - 2, 1), this.mat(0xc4cbd2), -s.w * 0.45 + i * s.w * 0.125, 0, 31.5, g);
+                this.mesh(new THREE.BoxGeometry(s.w * 0.24, s.h - 2, 20), paint, s.w * 0.36, 0, 14, g);
+                this.mesh(new THREE.BoxGeometry(6, s.h - 8, 9), glass, s.w * 0.45, 0, 20, g);
+            } else {
+                this.mesh(new THREE.BoxGeometry(s.w - 2, s.h - 4, 12), paint, 0, 0, 10, g);
+                this.mesh(new THREE.BoxGeometry(s.w * 0.5, s.h - 9, 9), glass, -2, 0, 20, g);
+                this.mesh(new THREE.BoxGeometry(s.w * 0.4, s.h - 11, 2), paint, -2, 0, 25, g);
+            }
+            [-0.3, 0.3].forEach((fy) => {
+                this.mesh(new THREE.BoxGeometry(2, 6, 4), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }), s.w / 2, fy * s.h, 10, g);
+                this.mesh(new THREE.BoxGeometry(2, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a2a }), -s.w / 2, fy * s.h, 10, g);
+            });
+            g.scale.x = dir;
+        } else if (s.look === 'gate') {
+            const iron = this.mat(0x4a4f57, { metalness: 0.7, roughness: 0.4 });
+            const n = Math.round(s.h / 10);
+            for (let i = 0; i <= n; i++) this.post(2.6, 2.6, 26, iron, 0, (i / n - 0.5) * (s.h - 6), 0, g, 8);
+            [6, 20].forEach((z) => this.mesh(new THREE.BoxGeometry(s.w * 0.5, s.h, 4), iron, 0, 0, z, g));
         } else {
-            this.ballMesh.scale = 1;
-            this.ballMesh.alpha = 1;
-            this.ballMesh.z = 6;
-            if (this.ballShadow) this.ballShadow.alpha = 0.3;
+            this.mesh(new THREE.BoxGeometry(s.w, s.h, 18), this.mat(0xffffff, { map: this.wallTexture('hazard', { base: '#f4c21d', dark: '#20242a', light: '#ffe27a', kind: 'stripes' }) }), 0, 0, 9, g);
+            this.mesh(new THREE.BoxGeometry(s.w - 6, s.h - 6, 4), this.mat(theme.trim), 0, 0, 20, g);
         }
-    }
-
-    syncMovers() {
-        this.windmillViews.forEach(({ root, blades, obs }) => {
-            const rot = obs.rotation || 0;
-            blades.forEach((blade, i) => {
-                const angle = rot + (i * Math.PI * 2 / (obs.blades || 4));
-                blade.rotation = angle;
-                blade.x = Math.cos(angle) * obs.radius * 0.45;
-                blade.y = Math.sin(angle) * obs.radius * 0.45;
-            });
-        });
-        this.gateViews.forEach(({ mesh, obs }) => {
-            mesh.visible = !obs.isOpen;
-        });
-        this.barrierViews.forEach(({ mesh, obs }) => {
-            mesh.rotation = obs.rotation || 0;
-            mesh.x = obs.pivotX;
-            mesh.y = obs.pivotY;
+        this.movers.push((time) => {
+            const p = MinigolfPhysics.sliderPos(s, time);
+            g.position.set(p.x, -p.y, 0);
         });
     }
 
-    syncAim() {
-        this.clearGroup(this.aimRoot);
-        if (!this.aiming.isAiming || this.ball.isMoving || !this.sm) return;
-
-        const dx = this.aiming.currentX - this.aiming.startX;
-        const dy = this.aiming.currentY - this.aiming.startY;
-        const distance = Math.hypot(dx, dy);
-        if (distance < this.aiming.minDragDistance) return;
-
-        const power = Math.min(distance / 20, 30);
-        const ballAngle = Math.atan2(dy, dx) + Math.PI;
-        const lineLength = Math.min(distance, 200);
-        const powerColor = power > 6 ? 0xff3333 : power > 3 ? 0xffaa00 : 0x33ff66;
-
-        // Aim direction line
-        const aimLen = lineLength;
-        const aim = this.sm.createRect(aimLen, 3, 0xffee55, {
-            depth: 2, unlit: true, alpha: 0.9,
-            origin: 'center',
-            x: this.ball.x + Math.cos(ballAngle) * aimLen / 2,
-            y: this.ball.y + Math.sin(ballAngle) * aimLen / 2,
-            z: 14
-        });
-        aim.rotation = ballAngle;
-        this.aimRoot.addChild(aim);
-
-        const powerLen = power * 15;
-        const pLine = this.sm.createRect(powerLen, 5, powerColor, {
-            depth: 3, unlit: true,
-            origin: 'center',
-            x: this.ball.x + Math.cos(ballAngle) * powerLen / 2,
-            y: this.ball.y + Math.sin(ballAngle) * powerLen / 2,
-            z: 15
-        });
-        pLine.rotation = ballAngle;
-        this.aimRoot.addChild(pLine);
-
-        const label = this.sm.createText(`Power: ${power.toFixed(1)}`, {
-            fontSize: 14, fill: powerColor, z: 20, billboard: true
-        });
-        label.x = this.ball.x + Math.cos(ballAngle) * (powerLen + 24);
-        label.y = this.ball.y + Math.sin(ballAngle) * (powerLen + 24);
-        this.aimRoot.addChild(label);
-    }
-
-    syncHud() {
-        // Lightweight: only rebuild warning text when needed via pause/menu roots
-        // Hole stats live in DOM panel
-        if (!this.uiRoot) return;
-        const warnKey = `${this.speedWarning.isActive}:${this.gameState}:${this.currentHole}:${this.strokesOnHole}`;
-        if (warnKey === this._hudKey) return;
-        this._hudKey = warnKey;
-        this.clearGroup(this.uiRoot);
-
-        if (this.gameState !== 'playing' && this.gameState !== 'paused') return;
-
-        if (this.speedWarning.isActive) {
-            const warning = this.sm.createText('TOO FAST!', {
-                fontSize: 26, fill: 0xff3333, z: 40, billboard: true
-            });
-            warning.x = this.width / 2;
-            warning.y = 48;
-            this.uiRoot.addChild(warning);
-        }
-
-        const info = this.sm.createText(
-            `Hole ${this.currentHole + 1}/18   Strokes: ${this.strokesOnHole}   Total: ${this.score}`,
-            { fontSize: 16, fill: 0xffffff, z: 40, billboard: true }
-        );
-        info.x = 20 + info.width / 2;
-        info.y = 28;
-        this.uiRoot.addChild(info);
-
-        if (this.currentHoleData) {
-            const par = this.sm.createText(`Par: ${this.currentHoleData.par}`, {
-                fontSize: 14, fill: 0xaabbcc, z: 40, billboard: true
-            });
-            par.x = 20 + par.width / 2;
-            par.y = 52;
-            this.uiRoot.addChild(par);
-        }
-    }
-
-    rebuildMenu() {
-        if (!this.sm || !this.menuRoot) return;
-        this.clearGroup(this.menuRoot);
-        this.menuRoot.addChild(this.sm.createRect(this.width, this.height, 0x0a1810, {
-            depth: 2, unlit: true, alpha: 0.55, x: 0, y: 0, z: 30
-        }));
-        const isOver = this.gameState === 'gameOver';
-        const title = this.sm.createText(isOver ? 'GAME OVER' : 'MINI GOLF', {
-            fontSize: isOver ? 42 : 48,
-            fill: isOver ? 0xffee55 : 0xffffff,
-            z: 40, billboard: true
-        });
-        title.x = this.width / 2;
-        title.y = this.height / 2 - 40;
-        this.menuRoot.addChild(title);
-
-        const sub = this.sm.createText(
-            isOver ? `Final Score: ${this.score} strokes` : 'Press SPACE to Start',
-            { fontSize: isOver ? 20 : 22, fill: 0xcccccc, z: 40, billboard: true }
-        );
-        sub.x = this.width / 2;
-        sub.y = this.height / 2 + 24;
-        this.menuRoot.addChild(sub);
-    }
-
-    rebuildPause() {
-        if (!this.sm || !this.pauseRoot) return;
-        this.clearGroup(this.pauseRoot);
-        this.pauseRoot.addChild(this.sm.createRect(this.width, this.height, 0x000000, {
-            depth: 2, unlit: true, alpha: 0.65, x: 0, y: 0, z: 50
-        }));
-        const text = this.sm.createText('PAUSED', {
-            fontSize: 40, fill: 0xffffff, z: 60, billboard: true
-        });
-        text.x = this.width / 2;
-        text.y = this.height / 2 - 10;
-        this.pauseRoot.addChild(text);
-        const sub = this.sm.createText('Press P to Resume', {
-            fontSize: 18, fill: 0xcccccc, z: 60, billboard: true
-        });
-        sub.x = this.width / 2;
-        sub.y = this.height / 2 + 36;
-        this.pauseRoot.addChild(sub);
-    }
-
-    cleanup() {
-        this.isDestroyed = true;
-        if (this.keydownHandler) document.removeEventListener('keydown', this.keydownHandler);
-        if (this.keyupHandler) document.removeEventListener('keyup', this.keyupHandler);
-        if (this.mouseDownHandler) this.canvas?.removeEventListener('mousedown', this.mouseDownHandler);
-        if (this.mouseMoveHandler) this.canvas?.removeEventListener('mousemove', this.mouseMoveHandler);
-        if (this.mouseUpHandler) this.canvas?.removeEventListener('mouseup', this.mouseUpHandler);
-        if (this.globalMouseMoveHandler) document.removeEventListener('mousemove', this.globalMouseMoveHandler);
-        if (this.globalMouseUpHandler) document.removeEventListener('mouseup', this.globalMouseUpHandler);
-
-        if (this.animationFrameId) {
-            cancelAnimationFrame(this.animationFrameId);
-            this.animationFrameId = null;
-        }
-        if (this.graphics?.getTicker?.() && this.tickerCallback) {
-            this.graphics.getTicker().remove(this.tickerCallback);
-        }
-        this.graphics?.stop?.();
-        this.graphics?.destroy?.();
-        this.graphics = null;
-        this.canvas = null;
-        this.currentHoleData = null;
-        this.holes = [];
-    }
-
-    initializeHoles() {
-        // Course area boundaries (leaving margins for walls)
-        const margin = 50;
-        const courseWidth = this.width - margin * 2;
-        const courseHeight = this.height - margin * 2;
-        
-        // Initialize 18 holes with varied layouts
-        for (let i = 0; i < 18; i++) {
-            const hole = this.createHole(i, margin, courseWidth, courseHeight);
-            this.holes.push(hole);
-        }
-    }
-
-    createHole(holeNumber, margin, courseWidth, courseHeight) {
-        return buildMinigolfHole(holeNumber, margin, courseWidth, courseHeight, this.ball.radius);
-    }
-
-    setupInput() {
-        // Keyboard input
-        this.keydownHandler = (e) => {
-            // Don't handle input if modals are open
-            const nameEntryModal = document.getElementById('name-entry-modal');
-            if (nameEntryModal && nameEntryModal.classList.contains('active')) {
-                return;
+    buildProps(hole, theme) {
+        const b = this.bounds;
+        const inside = (x, y) => {
+            let r = false;
+            const poly = hole.outline;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                const [xi, yi] = poly[i];
+                const [xj, yj] = poly[j];
+                if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) r = !r;
             }
-            
-            // Only handle input if this is the active game
-            const activeCanvas = document.getElementById('game-canvas');
-            if (!activeCanvas || activeCanvas !== this.canvas) {
-                return;
-            }
-            
-            this.keys[e.code] = true;
-            
-            // Handle Space to start game
-            if (e.code === 'Space' && this.gameState === 'menu') {
-                e.preventDefault();
-                this.startGame();
-            }
-            
-            // Handle P for pause
-            if (e.code === 'KeyP' && this.gameState === 'playing') {
-                this.gameState = 'paused';
-            } else if (e.code === 'KeyP' && this.gameState === 'paused') {
-                this.gameState = 'playing';
-            }
-            
-            // Debug mode: Jump to specific holes
-            // Numbers 1-9 for holes 1-9, 0 for hole 10, Shift+1-8 for holes 11-18
-            if (this.gameState === 'menu' || this.gameState === 'playing' || this.gameState === 'paused') {
-                let targetHole = null;
-                
-                // Check number keys
-                if (e.code.startsWith('Digit')) {
-                    const digit = parseInt(e.code.replace('Digit', ''));
-                    if (e.shiftKey) {
-                        // Shift + number = holes 11-18
-                        if (digit >= 1 && digit <= 8) {
-                            targetHole = 10 + digit; // 11-18
-                        }
-                    } else {
-                        // Regular number = holes 1-10
-                        if (digit >= 1 && digit <= 9) {
-                            targetHole = digit - 1; // 0-8 (holes 1-9)
-                        } else if (digit === 0) {
-                            targetHole = 9; // Hole 10
-                        }
-                    }
+            return r;
+        };
+        const clear = (x, y, gap) => !inside(x, y) && hole.outline.every(([x1, y1], i) => {
+            const [x2, y2] = hole.outline[(i + 1) % hole.outline.length];
+            const l = (x2 - x1) ** 2 + (y2 - y1) ** 2 || 1;
+            const t = Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / l));
+            return Math.hypot(x - x1 - (x2 - x1) * t, y - y1 - (y2 - y1) * t) > gap;
+        });
+        const placed = [];
+        for (let tries = 0; tries < 900 && placed.length < 46; tries++) {
+            const x = b.x1 - 170 + this.rand() * (b.x2 - b.x1 + 340);
+            const y = b.y1 - 110 + this.rand() * (b.y2 - b.y1 + 220);
+            const kind = theme.props[Math.floor(this.rand() * theme.props.length)];
+            const gap = kind === 'block' ? 52 : 34;
+            if (!clear(x, y, gap) || placed.some((p) => Math.hypot(p.x - x, p.y - y) < gap + 4)) continue;
+            placed.push({ x, y });
+            this.buildProp(kind, x, y, 0.8 + this.rand() * 0.5);
+        }
+    }
+
+    buildProp(kind, x, y, k) {
+        const g = new THREE.Group();
+        g.position.set(x, -y, -26);
+        g.scale.setScalar(k);
+        g.rotation.z = this.rand() * Math.PI * 2;
+        this.stage.add(g);
+        const flat = (color, o = {}) => this.mat(color, { flatShading: true, ...o });
+        const blob = (r, color, px, py, pz) => this.mesh(new THREE.IcosahedronGeometry(r, 1), flat(color), px, py, pz, g);
+        const r = this.rand;
+        switch (kind) {
+            case 'tree':
+                this.post(4, 5, 22, flat(0x6b4526), 0, 0, 0, g, 7);
+                blob(18, 0x2f8a3c, 0, 0, 30);
+                blob(13, 0x3fa04a, 10, 6, 34);
+                blob(12, 0x54b557, -8, -7, 40);
+                break;
+            case 'pine':
+                this.post(3, 4, 12, flat(0x5b3a20), 0, 0, 0, g, 7);
+                [[20, 10], [15, 24], [10, 37]].forEach(([rad, z], i) => this.post(1, rad, 20, flat([0x1f6b3a, 0x27794a, 0x33915a][i]), 0, 0, z, g, 9));
+                break;
+            case 'bush':
+                blob(11, 0x3c9445, 0, 0, 6);
+                blob(9, 0x55ad55, 10, 4, 6);
+                blob(8, 0x2e7e3b, -7, 8, 5);
+                break;
+            case 'flowers':
+                for (let i = 0; i < 7; i++) {
+                    const c = [0xff6b8b, 0xffd23f, 0xffffff, 0xb77bff][Math.floor(r() * 4)];
+                    const px = (r() - 0.5) * 36;
+                    const py = (r() - 0.5) * 36;
+                    this.post(0.8, 0.8, 7, flat(0x3c8c3c), px, py, 0, g, 5);
+                    this.post(4, 2.5, 2, flat(c), px, py, 7, g, 6);
+                    this.post(1.6, 1.6, 2.6, flat(0xffb300), px, py, 7.4, g, 6);
                 }
-                
-                if (targetHole !== null && targetHole >= 0 && targetHole < 18) {
-                    // Debug: Jump to specific hole
-                    this.currentHole = targetHole;
-                    this.totalStrokes = 0; // Reset total for debug testing
-                    this.loadHole(this.currentHole);
-                    this.gameState = 'playing';
+                break;
+            case 'rock':
+                this.mesh(new THREE.DodecahedronGeometry(14, 0), flat(0x8b9298), 0, 0, 5, g).scale.set(1.2, 0.9, 0.8);
+                this.mesh(new THREE.DodecahedronGeometry(8, 0), flat(0x737a80), 14, 6, 3, g);
+                break;
+            case 'reeds':
+                for (let i = 0; i < 9; i++) {
+                    const s = this.post(0.8, 1.6, 22 + r() * 16, flat(0x5c9a4a), (r() - 0.5) * 22, (r() - 0.5) * 22, 0, g, 5);
+                    s.rotation.y = (r() - 0.5) * 0.4;
+                }
+                break;
+            case 'lily':
+                for (let i = 0; i < 3; i++) {
+                    const px = (r() - 0.5) * 44;
+                    const py = (r() - 0.5) * 44;
+                    this.mesh(new THREE.CircleGeometry(10, 20, 0.3, 5.7), flat(0x3f9a56), px, py, 1.5, g);
+                    if (i === 0) this.post(5, 1, 6, flat(0xffa9cf), px, py, 1.5, g, 8);
+                }
+                break;
+            case 'lolly': {
+                this.post(1.8, 1.8, 34, this.mat(0xffffff), 0, 0, 0, g, 8);
+                const swirl = this.canvasTexture(128, 128, (ctx, w) => MG_PAINT.swirl(ctx, w, ['#ff3d7f', '#35c6ff', '#ffb01f'][Math.floor(r() * 3)]));
+                this.mesh(new THREE.CylinderGeometry(17, 17, 6, 32).rotateX(Math.PI / 2), this.mat(0xffffff, { map: swirl, roughness: 0.2 }), 0, 0, 38, g).rotation.x = 0.35;
+                break;
+            }
+            case 'gumdrop': {
+                const c = [0xff5b8d, 0x5bd1ff, 0xffd23f, 0x9d7bff, 0x6fe08a][Math.floor(r() * 5)];
+                this.mesh(new THREE.SphereGeometry(13, 20, 12), this.mat(c, { roughness: 0.25, emissive: c, emissiveIntensity: 0.12 }), 0, 0, 4, g).scale.z = 1.3;
+                break;
+            }
+            case 'spike':
+                this.post(1, 13, 44, flat(0x3a2c2a), 0, 0, 0, g, 6);
+                this.post(1, 8, 24, flat(0x54403b), 13, 5, 0, g, 6);
+                break;
+            case 'ember':
+                this.mesh(new THREE.DodecahedronGeometry(9, 0), flat(0xff6a1a, { emissive: 0xff4a00, emissiveIntensity: 1.1 }), 0, 0, 3, g);
+                break;
+            case 'gear': {
+                const rad = 14 + r() * 14;
+                const m = this.mat([0xc08c34, 0x8f6a2c, 0xa8a095][Math.floor(r() * 3)], { metalness: 0.75, roughness: 0.35 });
+                this.post(rad, rad, 8, m, 0, 0, 0, g, 28);
+                for (let i = 0; i < 12; i++) {
+                    const a = (i / 12) * Math.PI * 2;
+                    this.mesh(new THREE.BoxGeometry(8, 6, 8), m, Math.cos(a) * (rad + 3), Math.sin(a) * (rad + 3), 4, g).rotation.z = -a;
+                }
+                this.post(rad * 0.35, rad * 0.35, 12, this.mat(0x3c2a14, { metalness: 0.5 }), 0, 0, 0, g);
+                const dir = r() > 0.5 ? 1 : -1;
+                this.spinning.push((t) => { g.rotation.z = t * 0.008 * dir; });
+                break;
+            }
+            case 'bolt':
+                this.post(8, 8, 8, this.mat(0x9aa3ab, { metalness: 0.8, roughness: 0.3 }), 0, 0, 0, g, 6);
+                this.post(4, 4, 18, this.mat(0xb9c1c8, { metalness: 0.8, roughness: 0.3 }), 0, 0, 8, g, 12);
+                break;
+            case 'turret':
+                this.post(13, 15, 46, flat(0x99917f), 0, 0, 0, g, 14);
+                this.post(17, 14, 8, flat(0xb0a896), 0, 0, 46, g, 14);
+                this.post(0, 18, 26, flat(0x2f5aa8), 0, 0, 54, g, 14);
+                break;
+            case 'barrel':
+                this.post(9, 8, 20, flat(0x8a5a2e), 0, 0, 0, g, 12);
+                [4, 14].forEach((z) => this.post(9.6, 9.6, 2, this.mat(0x4d5257, { metalness: 0.6 }), 0, 0, z, g, 12));
+                break;
+            case 'block': {
+                g.rotation.z = 0;
+                const h = 34 + r() * 50;
+                const tex = this.canvasTexture(64, 64, (ctx) => MG_PAINT.windows(ctx, r));
+                const wall = this.mat([0xb8c4cf, 0xd8b48a, 0x9fb0a4][Math.floor(r() * 3)], { map: tex });
+                this.mesh(new THREE.BoxGeometry(48, 44, h), wall, 0, 0, h / 2, g);
+                this.mesh(new THREE.BoxGeometry(50, 46, 3), this.mat(0x59626b), 0, 0, h, g);
+                this.mesh(new THREE.BoxGeometry(12, 10, 7), this.mat(0x8a939b), 8, 6, h + 4, g);
+                break;
+            }
+            case 'cone':
+                this.mesh(new THREE.BoxGeometry(16, 16, 2), this.mat(0xe8621a), 0, 0, 1, g);
+                this.post(1.5, 6, 20, this.mat(0xff7a22), 0, 0, 2, g, 16);
+                this.post(3.4, 4.6, 5, this.mat(0xffffff), 0, 0, 9, g, 16);
+                break;
+        }
+    }
+
+    buildBall() {
+        const R = this.ball.radius;
+        const bump = this.canvasTexture(256, 128, (ctx, w, h) => {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = '#c4c4bd';
+            for (let y = 6; y < h; y += 13) {
+                for (let x = (y % 26 < 13 ? 0 : 7); x < w; x += 14) {
+                    ctx.beginPath();
+                    ctx.arc(x, y, 4, 0, Math.PI * 2);
+                    ctx.fill();
                 }
             }
-        };
-        
-        this.keyupHandler = (e) => {
-            this.keys[e.code] = false;
-        };
-        
-        document.addEventListener('keydown', this.keydownHandler);
-        document.addEventListener('keyup', this.keyupHandler);
-        
-        // Mouse input
-        this.mouseDownHandler = (e) => {
-            // Don't handle input if modals are open
-            const nameEntryModal = document.getElementById('name-entry-modal');
-            if (nameEntryModal && nameEntryModal.classList.contains('active')) {
-                return;
+            ctx.fillStyle = '#e5243f';
+            ctx.fillRect(0, h / 2 - 3, w, 6);
+        });
+        this.ballMesh = this.mesh(new THREE.SphereGeometry(R, 32, 20), this.mat(0xffffff, { map: bump, roughness: 0.25 }), 0, 0, R);
+        this.halo = this.mesh(new THREE.RingGeometry(R + 4, R + 6.5, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }), 0, 0, 1.2);
+        this.halo.castShadow = false;
+
+        this.aimGroup = new THREE.Group();
+        this.stage.add(this.aimGroup);
+        this.aimDots = Array.from({ length: 14 }, (_, i) => {
+            const d = this.mesh(new THREE.CircleGeometry(3.6 - i * 0.1, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }), 0, 0, 0, this.aimGroup);
+            d.castShadow = false;
+            return d;
+        });
+        this.sparks = Array.from({ length: 60 }, () => {
+            const s = this.mesh(new THREE.SphereGeometry(2.2, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 0);
+            s.castShadow = false;
+            s.visible = false;
+            return s;
+        });
+    }
+
+    burst(x, y, color, count, speed = 2.4, z = 6) {
+        for (let i = 0; i < count; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const v = speed * (0.4 + Math.random() * 0.8);
+            this.particles.push({
+                x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 1.5 + Math.random() * speed,
+                life: 26 + Math.random() * 18, color: Array.isArray(color) ? color[i % color.length] : color
+            });
+        }
+        if (this.particles.length > 60) this.particles.splice(0, this.particles.length - 60);
+    }
+
+    // ── Update ──────────────────────────────────────────────────────
+
+    gameLoop(deltaFrames) {
+        if (this.isDestroyed) return;
+        this.frameDebt = Math.min((this.frameDebt || 0) + deltaFrames, 4);
+        while (this.frameDebt >= 1) {
+            this.frameDebt -= 1;
+            this.step();
+        }
+        this.sync();
+    }
+
+    step() {
+        if (this.gameState === 'paused') return;
+        this.time++;
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.z = Math.max(1, p.z + p.vz);
+            p.vz -= 0.2;
+            if (--p.life <= 0) this.particles.splice(i, 1);
+        }
+        if (this.message && --this.message.life <= 0) this.message = null;
+
+        if (this.gameState === 'holeDone') {
+            this.sinking.t = Math.min(1, this.sinking.t + 0.055);
+            if (--this.holeDoneTimer <= 0) this.nextHole();
+            return;
+        }
+        if (this.gameState !== 'playing') return;
+
+        const ball = this.ball;
+        const px = ball.x;
+        const py = ball.y;
+        const events = MinigolfPhysics.tick(ball, this.currentHoleData, this.time);
+        this.rollBall(ball.x - px, ball.y - py);
+        events.forEach((e) => this.onBallEvent(e));
+    }
+
+    rollBall(dx, dy) {
+        const d = Math.hypot(dx, dy);
+        if (d < 0.01 || d > 30 || !this.ballMesh) return;
+        // Axis is perpendicular to travel in the course plane (Y is flipped)
+        const axis = new THREE.Vector3(dy / d, dx / d, 0);
+        this.ballMesh.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, d / this.ball.radius));
+    }
+
+    say(text, tone) {
+        this.message = { text, tone, life: 75 };
+    }
+
+    onBallEvent(e) {
+        switch (e.type) {
+            case 'sink':
+                this.finishHole();
+                break;
+            case 'bounce':
+                if (e.power > 1) this.sfx('bounce');
+                break;
+            case 'bumper': {
+                this.sfx('bounce');
+                const v = this.bumperViews.get(e.bumper);
+                if (v) v.hit = 1;
+                this.burst(e.x, e.y, [0xffffff, 0xffd23f], 8, 2.2, 14);
+                break;
             }
-            
-            // Only handle input if this is the active game
-            const activeCanvas = document.getElementById('game-canvas');
-            if (!activeCanvas || activeCanvas !== this.canvas) {
-                return;
-            }
-            
-            // Only allow aiming when game is playing and ball is not moving
-            if (this.gameState !== 'playing' || this.ball.isMoving || this.sinking.isActive) {
-                return;
-            }
-            
-            const { x, y } = this.pointerToPlayfield(e.clientX, e.clientY);
-            
-            // Check if click is near the ball
-            const distToBall = Utils.distance(x, y, this.ball.x, this.ball.y);
-            if (distToBall <= this.ball.radius + 10) {
-                this.aiming.isAiming = true;
-                this.aiming.startX = this.ball.x;
-                this.aiming.startY = this.ball.y;
-                this.aiming.currentX = x;
-                this.aiming.currentY = y;
-            }
-        };
-        
-        this.mouseMoveHandler = (e) => {
-            if (!this.aiming.isAiming) return;
-            
-            const pos = this.pointerToPlayfield(e.clientX, e.clientY);
-            this.aiming.currentX = pos.x;
-            this.aiming.currentY = pos.y;
-        };
-        
-        // Track mouse globally when aiming
-        this.globalMouseMoveHandler = (e) => {
-            if (!this.aiming.isAiming) return;
-            
-            const pos = this.pointerToPlayfield(e.clientX, e.clientY);
-            this.aiming.currentX = pos.x;
-            this.aiming.currentY = pos.y;
-        };
-        
-        this.mouseUpHandler = (e) => {
-            if (!this.aiming.isAiming) return;
-            
-            this.aiming.isAiming = false;
-            
-            // Ensure we have valid coordinates (allow mouseup outside canvas)
-            if (e.clientX !== undefined && e.clientY !== undefined) {
-                const pos = this.pointerToPlayfield(e.clientX, e.clientY);
-                this.aiming.currentX = pos.x;
-                this.aiming.currentY = pos.y;
-            }
-            
-            // Calculate power and direction
-            const dx = this.aiming.currentX - this.aiming.startX;
-            const dy = this.aiming.currentY - this.aiming.startY;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-            
-            // Only shoot if dragged far enough
-            if (distance >= this.aiming.minDragDistance) {
-                const power = Math.min(distance / 20, 30); // Max power of 30 (stronger shots)
-                // Reverse direction - drag away from where ball will go (like pulling back a golf club)
-                const angle = Math.atan2(dy, dx) + Math.PI;
-                
-                // Set ball velocity
-                this.ball.vx = Math.cos(angle) * power;
-                this.ball.vy = Math.sin(angle) * power;
-                this.ball.isMoving = true;
-                
-                // Increment stroke counter
+            case 'sand':
+                this.sfx('sand');
+                this.burst(e.x, e.y, [0xe9d39a, 0xcdb377], 12, 1.4);
+                break;
+            case 'water':
+                this.sfx('water');
                 this.strokesOnHole++;
                 this.score++;
-                if (typeof audioManager !== 'undefined') audioManager.playGameSfx('minigolf', 'putt');
-            }
-        };
-        
-        // Global mouseup handler for when released outside canvas
-        this.globalMouseUpHandler = (e) => {
-            if (!this.aiming.isAiming) return;
-            // Call the same handler
-            this.mouseUpHandler(e);
-        };
-        
-        this.canvas.addEventListener('mousedown', this.mouseDownHandler);
-        this.canvas.addEventListener('mousemove', this.mouseMoveHandler);
-        this.canvas.addEventListener('mouseup', this.mouseUpHandler);
-        // Add global mouse handlers for tracking outside canvas
-        document.addEventListener('mousemove', this.globalMouseMoveHandler);
-        document.addEventListener('mouseup', this.globalMouseUpHandler);
-    }
-
-    update(deltaTime) {
-        // Don't update if destroyed
-        if (this.isDestroyed) return;
-        
-        // Always update sinking animation (even when paused or game over)
-        // This MUST be checked first and MUST continue to run even if gameState isn't 'playing'
-        if (this.sinking.isActive) {
-            // Ensure deltaTime is valid (fallback to ~16ms if 0 or invalid)
-            const validDelta = deltaTime > 0 && deltaTime < 100 ? deltaTime : 16.67;
-            this.sinking.duration += validDelta;
-            
-            // Fallback: Use absolute time if deltaTime accumulation isn't working
-            const elapsedTime = Date.now() - this.sinking.startTime;
-            if (elapsedTime > this.sinking.maxDuration && this.sinking.duration < this.sinking.maxDuration) {
-                // DeltaTime accumulation failed, use absolute time instead
-                this.sinking.duration = this.sinking.maxDuration;
-            }
-            
-            // Clamp progress to prevent overshooting
-            const progress = Math.min(this.sinking.duration / this.sinking.maxDuration, 1);
-            this.sinking.scale = 1 - progress * 0.8;
-            this.sinking.alpha = 1 - progress;
-            
-            // Check if animation completed - be generous with the check
-            if (this.sinking.duration >= this.sinking.maxDuration || progress >= 0.99 || elapsedTime > this.sinking.maxDuration + 100) {
-                // Immediately advance to next hole
-                const oldHole = this.currentHole;
-                this.sinking.isActive = false;
-                this.sinking.duration = 0;
-                this.nextHole();
-                // Safety check - if nextHole didn't work, force advance
-                if (this.currentHole === oldHole && oldHole < 17) {
-                    this.currentHole++;
-                    this.loadHole(this.currentHole);
-                    this.gameState = 'playing';
-                }
-                return; // Don't update other game logic during transition
-            }
-            // Continue updating even during sinking (for animations)
-        }
-        
-        if (this.gameState !== 'playing') return;
-        
-        // Update speed warning
-        if (this.speedWarning.isActive) {
-            this.speedWarning.duration += deltaTime;
-            if (this.speedWarning.duration >= this.speedWarning.maxDuration) {
-                this.speedWarning.isActive = false;
-                this.speedWarning.duration = 0;
-            }
-        }
-        
-        // Update obstacles (windmills, rotating barriers)
-        if (this.currentHoleData && this.currentHoleData.obstacles) {
-            this.currentHoleData.obstacles.forEach(obstacle => {
-                if (obstacle.type === 'windmill') {
-                    obstacle.rotation += obstacle.rotationSpeed;
-                } else if (obstacle.type === 'rotatingBarrier') {
-                    obstacle.rotation += obstacle.rotationSpeed;
-                }
-            });
-        }
-        
-        // Update ball physics if moving
-        if (this.ball.isMoving && !this.sinking.isActive) {
-            // Apply friction
-            this.ball.vx *= this.friction;
-            this.ball.vy *= this.friction;
-
-            if (this.currentHoleData && this.currentHoleData.breakZones) {
-                for (const zone of this.currentHoleData.breakZones) {
-                    const d = Utils.distance(this.ball.x, this.ball.y, zone.x, zone.y);
-                    if (d < zone.radius) {
-                        this.ball.vx += Math.cos(zone.biasAngle) * zone.strength;
-                        this.ball.vy += Math.sin(zone.biasAngle) * zone.strength;
-                    }
-                }
-            }
-            
-            const oldX = this.ball.x;
-            const oldY = this.ball.y;
-            
-            // Update position
-            this.ball.x += this.ball.vx;
-            this.ball.y += this.ball.vy;
-            
-            // Check if ball stopped
-            const speed = Math.sqrt(this.ball.vx * this.ball.vx + this.ball.vy * this.ball.vy);
-            const wasMoving = this.ball.isMoving;
-            if (speed < this.minVelocity) {
-                this.ball.isMoving = false;
-                this.ball.vx = 0;
-                this.ball.vy = 0;
-            }
-            
-            // Check wall collisions with swept collision detection (prevents tunneling)
-            this.checkWallCollisions(oldX, oldY);
-            
-            // Check obstacle collisions (pass old position for water entry detection)
-            this.checkObstacleCollisions(oldX, oldY);
-            
-            // Check hole detection (while moving)
-            this.checkHoleDetection();
-            
-            // If ball just stopped, check hole detection one more time
-            if (wasMoving && !this.ball.isMoving) {
-                this.checkHoleDetection();
-            }
-        } else if (!this.ball.isMoving && !this.sinking.isActive) {
-            // Ball is stopped but not sinking - check if it's in the hole
-            this.checkHoleDetection();
+                this.burst(e.x, e.y, [0xffffff, 0x8fe0ff], 22, 2);
+                this.say('SPLASH! +1', 'bad');
+                break;
+            case 'lip':
+                this.say('TOO FAST!', 'bad');
+                break;
+            case 'pipe':
+                this.sfx('bounce');
+                this.burst(e.to.x, e.to.y, 0xffffff, 8, 1.6);
+                break;
+            case 'boost':
+                this.burst(e.x, e.y, 0xffe14a, 10, 2);
+                break;
         }
     }
 
-    checkWallCollisions(oldX, oldY) {
-        if (!this.currentHoleData) return;
-        
-        const ball = this.ball;
-        
-        // Use swept collision detection to prevent tunneling through walls
-        // Check collision along the entire movement path
-        const dx = ball.x - (oldX || ball.x);
-        const dy = ball.y - (oldY || ball.y);
-        const movementDist = Math.sqrt(dx * dx + dy * dy);
-        
-        // If not moving, just check current position
-        if (movementDist < 0.1) {
-            oldX = ball.x;
-            oldY = ball.y;
-        }
-        
-        for (let wall of this.currentHoleData.walls) {
-            const [x1, y1, x2, y2] = wall;
-            
-            // Swept circle-line segment collision detection
-            const collision = this.sweptCircleLineCollision(
-                oldX || ball.x, oldY || ball.y, ball.x, ball.y, ball.radius,
-                x1, y1, x2, y2
-            );
-            
-            if (collision) {
-                // Collision detected - calculate reflection
-                const lineLength = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
-                if (lineLength === 0) continue; // Skip zero-length walls
-                
-                // Calculate the closest point on the line segment to the collision point
-                const lineDx = x2 - x1;
-                const lineDy = y2 - y1;
-                const toCollisionX = collision.x - x1;
-                const toCollisionY = collision.y - y1;
-                const t = Math.max(0, Math.min(1, (toCollisionX * lineDx + toCollisionY * lineDy) / (lineLength * lineLength)));
-                const closestX = x1 + t * lineDx;
-                const closestY = y1 + t * lineDy;
-                
-                // Calculate vector from closest point on line to collision point (ball center)
-                const fromLineX = collision.x - closestX;
-                const fromLineY = collision.y - closestY;
-                const fromLineDist = Math.sqrt(fromLineX * fromLineX + fromLineY * fromLineY);
-                
-                // Normal vector pointing from the line toward the ball
-                // If ball is exactly on the line (shouldn't happen), use perpendicular vector
-                let nx, ny;
-                if (fromLineDist > 0.001) {
-                    // Normalize the vector from line to ball
-                    nx = fromLineX / fromLineDist;
-                    ny = fromLineY / fromLineDist;
-                } else {
-                    // Ball is very close to line, use perpendicular vector
-                    // Choose direction based on velocity to push ball back
-                    const perpX = -(y2 - y1) / lineLength;
-                    const perpY = (x2 - x1) / lineLength;
-                    
-                    // Determine which side using the old position (before collision)
-                    const oldToLineDx = (oldX || ball.x) - x1;
-                    const oldToLineDy = (oldY || ball.y) - y1;
-                    const crossProd = oldToLineDx * lineDy - oldToLineDy * lineDx;
-                    
-                    // Normal points away from where ball came from
-                    const normalDir = crossProd > 0 ? 1 : -1;
-                    nx = normalDir * perpX;
-                    ny = normalDir * perpY;
-                }
-                
-                // Move ball to collision point
-                ball.x = collision.x;
-                ball.y = collision.y;
-                
-                // Reflect velocity
-                const dot = ball.vx * nx + ball.vy * ny;
-                ball.vx -= 2 * dot * nx * this.bounceCoefficient;
-                ball.vy -= 2 * dot * ny * this.bounceCoefficient;
-                if (typeof audioManager !== 'undefined') audioManager.playGameSfx('minigolf', 'bounce');
-                
-                // Move ball slightly away from wall to prevent stuck
-                // Push in the direction of the normal (away from wall)
-                const pushDistance = ball.radius - collision.distance + 3; // Extra padding
-                ball.x += nx * pushDistance;
-                ball.y += ny * pushDistance;
-                
-                // Safety check: verify ball is now outside the wall
-                // If still inside, push it further
-                const safetyDist = this.distanceToLineSegment(ball.x, ball.y, x1, y1, x2, y2);
-                if (safetyDist < ball.radius) {
-                    // Still inside wall - push further out
-                    const extraPush = (ball.radius - safetyDist) + 2;
-                    ball.x += nx * extraPush;
-                    ball.y += ny * extraPush;
-                }
-            }
-        }
-        
-        // Final safety check: ensure ball isn't inside any wall after all collisions
-        // This catches any edge cases where collision was missed
-        for (let wall of this.currentHoleData.walls) {
-            const [x1, y1, x2, y2] = wall;
-            const dist = this.distanceToLineSegment(ball.x, ball.y, x1, y1, x2, y2);
-            
-            if (dist < ball.radius) {
-                // Ball is inside wall - push it out
-                const lineLength = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
-                if (lineLength === 0) continue;
-                
-                const lineDx = x2 - x1;
-                const lineDy = y2 - y1;
-                const toBallX = ball.x - x1;
-                const toBallY = ball.y - y1;
-                const t = Math.max(0, Math.min(1, (toBallX * lineDx + toBallY * lineDy) / (lineLength * lineLength)));
-                const closestX = x1 + t * lineDx;
-                const closestY = y1 + t * lineDy;
-                
-                const fromLineX = ball.x - closestX;
-                const fromLineY = ball.y - closestY;
-                const fromLineDist = Math.sqrt(fromLineX * fromLineX + fromLineY * fromLineY);
-                
-                if (fromLineDist > 0.001) {
-                    const nx = fromLineX / fromLineDist;
-                    const ny = fromLineY / fromLineDist;
-                    const pushDist = (ball.radius - dist) + 2;
-                    ball.x += nx * pushDist;
-                    ball.y += ny * pushDist;
-                } else {
-                    // Use perpendicular vector
-                    const perpX = -(y2 - y1) / lineLength;
-                    const perpY = (x2 - x1) / lineLength;
-                    const pushDist = ball.radius - dist + 2;
-                    // Push in direction away from line center
-                    const centerX = (x1 + x2) / 2;
-                    const centerY = (y1 + y2) / 2;
-                    const toCenterX = ball.x - centerX;
-                    const toCenterY = ball.y - centerY;
-                    const dot = toCenterX * perpX + toCenterY * perpY;
-                    const dir = dot > 0 ? 1 : -1;
-                    ball.x += dir * perpX * pushDist;
-                    ball.y += dir * perpY * pushDist;
-                }
-            }
-        }
-    }
-
-    sweptCircleLineCollision(cx0, cy0, cx1, cy1, radius, x1, y1, x2, y2) {
-        // Check along the movement path first with more accurate detection
-        const dx = cx1 - cx0;
-        const dy = cy1 - cy0;
-        const movementDist = Math.sqrt(dx * dx + dy * dy);
-        
-        // If movement is very small, just check current position
-        if (movementDist < 0.1) {
-            const currentDist = this.distanceToLineSegment(cx1, cy1, x1, y1, x2, y2);
-            if (currentDist < radius) {
-                return {
-                    x: cx1,
-                    y: cy1,
-                    distance: currentDist
-                };
-            }
-            return null;
-        }
-        
-        // Use much finer steps - at least 2 steps per radius, up to 50 steps
-        // This ensures we catch collisions even at very high speeds
-        const minSteps = Math.max(20, Math.ceil(movementDist / (radius * 0.25)));
-        const steps = Math.min(minSteps, 50); // Cap at 50 for performance
-        
-        let firstCollision = null;
-        let lastValidPos = { x: cx0, y: cy0, dist: this.distanceToLineSegment(cx0, cy0, x1, y1, x2, y2) };
-        
-        for (let i = 1; i <= steps; i++) {
-            const t = i / steps;
-            const testX = cx0 + dx * t;
-            const testY = cy0 + dy * t;
-            
-            const dist = this.distanceToLineSegment(testX, testY, x1, y1, x2, y2);
-            
-            if (dist < radius) {
-                // Found collision - use previous valid position as collision point
-                // Use binary search between last valid and current position for precision
-                if (!firstCollision) {
-                    firstCollision = this.findExactCollisionPoint(
-                        lastValidPos.x, lastValidPos.y, testX, testY, radius, x1, y1, x2, y2
-                    );
-                }
-                
-                if (firstCollision) {
-                    return firstCollision;
-                }
-            } else {
-                // Still valid - update last valid position
-                lastValidPos = { x: testX, y: testY, dist: dist };
-            }
-        }
-        
-        // Final check at end position
-        const currentDist = this.distanceToLineSegment(cx1, cy1, x1, y1, x2, y2);
-        if (currentDist < radius) {
-            return {
-                x: cx1,
-                y: cy1,
-                distance: currentDist
-            };
-        }
-        
-        return null;
-    }
-
-    findExactCollisionPoint(x0, y0, x1, y1, radius, wallX1, wallY1, wallX2, wallY2, iterations = 5) {
-        let low = 0;
-        let high = 1;
-        let bestT = 0;
-        
-        // Binary search for collision point
-        for (let i = 0; i < iterations; i++) {
-            const mid = (low + high) / 2;
-            const testX = x0 + (x1 - x0) * mid;
-            const testY = y0 + (y1 - y0) * mid;
-            const dist = this.distanceToLineSegment(testX, testY, wallX1, wallY1, wallX2, wallY2);
-            
-            if (dist < radius) {
-                high = mid;
-                bestT = mid;
-            } else {
-                low = mid;
-            }
-        }
-        
-        const collisionX = x0 + (x1 - x0) * bestT;
-        const collisionY = y0 + (y1 - y0) * bestT;
-        const finalDist = this.distanceToLineSegment(collisionX, collisionY, wallX1, wallY1, wallX2, wallY2);
-        
-        return {
-            x: collisionX,
-            y: collisionY,
-            distance: finalDist
-        };
-    }
-
-    distanceToLineSegment(px, py, x1, y1, x2, y2) {
-        const dx = x2 - x1;
-        const dy = y2 - y1;
-        const lengthSq = dx * dx + dy * dy;
-        
-        if (lengthSq === 0) {
-            return Utils.distance(px, py, x1, y1);
-        }
-        
-        const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lengthSq));
-        const projX = x1 + t * dx;
-        const projY = y1 + t * dy;
-        
-        return Utils.distance(px, py, projX, projY);
-    }
-
-    checkObstacleCollisions(oldX, oldY) {
-        if (!this.currentHoleData || !this.currentHoleData.obstacles) return;
-        if (!this.ball.isMoving) return;
-        
-        const ball = this.ball;
-        const currentTime = Date.now();
-        // Use old position if provided, otherwise fall back to current position
-        const prevX = oldX !== undefined ? oldX : ball.x;
-        const prevY = oldY !== undefined ? oldY : ball.y;
-        
-        for (let obstacle of this.currentHoleData.obstacles) {
-            // Update obstacle state (gates, rotating barriers)
-            if (obstacle.type === 'movingGate') {
-                if (!obstacle.lastToggleTime) {
-                    obstacle.lastToggleTime = currentTime;
-                }
-                if (currentTime - obstacle.lastToggleTime >= obstacle.toggleInterval) {
-                    obstacle.isOpen = !obstacle.isOpen;
-                    obstacle.lastToggleTime = currentTime;
-                }
-                
-                // Check collision with closed gate
-                if (!obstacle.isOpen) {
-                    const distX = Math.abs(ball.x - obstacle.x);
-                    const distY = Math.abs(ball.y - obstacle.y);
-                    const halfWidth = obstacle.width / 2;
-                    const halfHeight = obstacle.height / 2;
-                    
-                    if (distX < halfWidth + ball.radius && distY < halfHeight + ball.radius) {
-                        // Collision with gate - bounce back
-                        const angle = Math.atan2(ball.y - obstacle.y, ball.x - obstacle.x);
-                        ball.vx = -Math.cos(angle) * Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy) * this.bounceCoefficient;
-                        ball.vy = -Math.sin(angle) * Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy) * this.bounceCoefficient;
-                        
-                        // Push ball out
-                        const overlap = Math.min(halfWidth + ball.radius - distX, halfHeight + ball.radius - distY);
-                        ball.x += Math.cos(angle) * overlap;
-                        ball.y += Math.sin(angle) * overlap;
-                    }
-                }
-            } else if (obstacle.type === 'windmill') {
-                const dist = Utils.distance(ball.x, ball.y, obstacle.x, obstacle.y);
-                
-                if (dist < ball.radius + obstacle.radius) {
-                    // Collision with windmill
-                    const angle = Math.atan2(ball.y - obstacle.y, ball.x - obstacle.x);
-                    
-                    // Push ball out
-                    const overlap = (ball.radius + obstacle.radius) - dist;
-                    ball.x += Math.cos(angle) * overlap;
-                    ball.y += Math.sin(angle) * overlap;
-                    
-                    // Deflect ball (add some rotation influence)
-                    const normalAngle = angle + Math.PI / 2;
-                    const dot = ball.vx * Math.cos(normalAngle) + ball.vy * Math.sin(normalAngle);
-                    ball.vx -= 2 * dot * Math.cos(normalAngle) * this.bounceCoefficient;
-                    ball.vy -= 2 * dot * Math.sin(normalAngle) * this.bounceCoefficient;
-                    
-                    // Add some angular velocity from windmill rotation
-                    const tangentSpeed = obstacle.rotationSpeed * obstacle.radius * 20;
-                    ball.vx += Math.cos(angle + Math.PI / 2) * tangentSpeed * 0.3;
-                    ball.vy += Math.sin(angle + Math.PI / 2) * tangentSpeed * 0.3;
-                }
-            } else if (obstacle.type === 'sand') {
-                // Sand slows the ball significantly
-                const dist = Utils.distance(ball.x, ball.y, obstacle.x, obstacle.y);
-                if (dist < obstacle.radius) {
-                    // Apply heavy friction - much more impactful
-                    this.ball.vx *= 0.88; // Very heavy friction (was 0.92)
-                    this.ball.vy *= 0.88;
-                    if (!obstacle._sandSoundPlayed) {
-                        obstacle._sandSoundPlayed = true;
-                        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('minigolf', 'sand');
-                    }
-                } else {
-                    obstacle._sandSoundPlayed = false;
-                }
-            } else if (obstacle.type === 'water') {
-                // Water slows the ball and adds drag
-                // For Hole 13 and Hole 15, water adds a stroke penalty and resets ball
-                const isHole13 = this.currentHole === 12; // Hole 13 is case 12 (0-indexed)
-                const isHole15 = this.currentHole === 14; // Hole 15 is case 14 (0-indexed)
-                
-                let inWater = false;
-                let waterEdgeX = ball.x;
-                let waterEdgeY = ball.y;
-                let wasOutside = true;
-                
-                if (obstacle.width && obstacle.height) {
-                    // Rectangular water
-                    const distX = Math.abs(ball.x - obstacle.x);
-                    const distY = Math.abs(ball.y - obstacle.y);
-                    const prevDistX = Math.abs(prevX - obstacle.x);
-                    const prevDistY = Math.abs(prevY - obstacle.y);
-                    wasOutside = prevDistX >= obstacle.width / 2 || prevDistY >= obstacle.height / 2;
-                    
-                    if (distX < obstacle.width / 2 && distY < obstacle.height / 2) {
-                        inWater = true;
-                        // Find edge where ball entered - use previous position to determine entry
-                        if (!obstacle.entryPoint || wasOutside) {
-                            // Ball just entered - find entry point on edge
-                            // Determine which edge was crossed by checking previous position
-                            const dx = ball.x - prevX;
-                            const dy = ball.y - prevY;
-                            const t = 0; // Parameter for line intersection (start from edge)
-                            
-                            // Find intersection with water rectangle edges
-                            let entryFound = false;
-                            // Check top/bottom edges
-                            if (dy !== 0) {
-                                const tTop = (obstacle.y - obstacle.height / 2 - prevY) / dy;
-                                const tBottom = (obstacle.y + obstacle.height / 2 - prevY) / dy;
-                                if (tTop >= 0 && tTop <= 1 && prevX + dx * tTop >= obstacle.x - obstacle.width / 2 && 
-                                    prevX + dx * tTop <= obstacle.x + obstacle.width / 2) {
-                                    waterEdgeX = prevX + dx * tTop;
-                                    waterEdgeY = obstacle.y - obstacle.height / 2;
-                                    entryFound = true;
-                                } else if (tBottom >= 0 && tBottom <= 1 && prevX + dx * tBottom >= obstacle.x - obstacle.width / 2 && 
-                                           prevX + dx * tBottom <= obstacle.x + obstacle.width / 2) {
-                                    waterEdgeX = prevX + dx * tBottom;
-                                    waterEdgeY = obstacle.y + obstacle.height / 2;
-                                    entryFound = true;
-                                }
-                            }
-                            // Check left/right edges
-                            if (!entryFound && dx !== 0) {
-                                const tLeft = (obstacle.x - obstacle.width / 2 - prevX) / dx;
-                                const tRight = (obstacle.x + obstacle.width / 2 - prevX) / dx;
-                                if (tLeft >= 0 && tLeft <= 1 && prevY + dy * tLeft >= obstacle.y - obstacle.height / 2 && 
-                                    prevY + dy * tLeft <= obstacle.y + obstacle.height / 2) {
-                                    waterEdgeX = obstacle.x - obstacle.width / 2;
-                                    waterEdgeY = prevY + dy * tLeft;
-                                    entryFound = true;
-                                } else if (tRight >= 0 && tRight <= 1 && prevY + dy * tRight >= obstacle.y - obstacle.height / 2 && 
-                                           prevY + dy * tRight <= obstacle.y + obstacle.height / 2) {
-                                    waterEdgeX = obstacle.x + obstacle.width / 2;
-                                    waterEdgeY = prevY + dy * tRight;
-                                    entryFound = true;
-                                }
-                            }
-                            
-                            // Fallback: use closest edge if intersection not found
-                            if (!entryFound) {
-                                const entryAngle = Math.atan2(ball.y - obstacle.y, ball.x - obstacle.x);
-                                const edgeDistX = obstacle.width / 2;
-                                const edgeDistY = obstacle.height / 2;
-                                if (Math.abs(Math.cos(entryAngle)) > Math.abs(Math.sin(entryAngle))) {
-                                    waterEdgeX = obstacle.x + (Math.cos(entryAngle) > 0 ? edgeDistX : -edgeDistX);
-                                    waterEdgeY = obstacle.y;
-                                } else {
-                                    waterEdgeX = obstacle.x;
-                                    waterEdgeY = obstacle.y + (Math.sin(entryAngle) > 0 ? edgeDistY : -edgeDistY);
-                                }
-                            }
-                            
-                            obstacle.entryPoint = { x: waterEdgeX, y: waterEdgeY };
-                        } else {
-                            waterEdgeX = obstacle.entryPoint.x;
-                            waterEdgeY = obstacle.entryPoint.y;
-                        }
-                    }
-                } else if (obstacle.innerRadius) {
-                    // Ring/moat water
-                    const dist = Utils.distance(ball.x, ball.y, obstacle.x, obstacle.y);
-                    const prevDist = Utils.distance(prevX, prevY, obstacle.x, obstacle.y);
-                    wasOutside = prevDist >= obstacle.radius || prevDist <= obstacle.innerRadius;
-                    
-                    if (dist < obstacle.radius && dist > obstacle.innerRadius) {
-                        inWater = true;
-                        // Find edge point on outer radius where ball entered
-                        if (!obstacle.entryPoint || wasOutside) {
-                            // Use direction from previous position to current to find entry point
-                            const angle = Math.atan2(ball.y - obstacle.y, ball.x - obstacle.x);
-                            waterEdgeX = obstacle.x + Math.cos(angle) * obstacle.radius;
-                            waterEdgeY = obstacle.y + Math.sin(angle) * obstacle.radius;
-                            obstacle.entryPoint = { x: waterEdgeX, y: waterEdgeY };
-                        } else {
-                            waterEdgeX = obstacle.entryPoint.x;
-                            waterEdgeY = obstacle.entryPoint.y;
-                        }
-                    }
-                } else {
-                    // Circular water
-                    const dist = Utils.distance(ball.x, ball.y, obstacle.x, obstacle.y);
-                    const prevDist = Utils.distance(prevX, prevY, obstacle.x, obstacle.y);
-                    wasOutside = prevDist >= obstacle.radius;
-                    
-                    if (dist < obstacle.radius) {
-                        inWater = true;
-                        // Find edge point on circle where ball entered
-                        if (!obstacle.entryPoint || wasOutside) {
-                            // Use direction from previous position to current to find entry point
-                            const angle = Math.atan2(ball.y - obstacle.y, ball.x - obstacle.x);
-                            waterEdgeX = obstacle.x + Math.cos(angle) * obstacle.radius;
-                            waterEdgeY = obstacle.y + Math.sin(angle) * obstacle.radius;
-                            obstacle.entryPoint = { x: waterEdgeX, y: waterEdgeY };
-                        } else {
-                            waterEdgeX = obstacle.entryPoint.x;
-                            waterEdgeY = obstacle.entryPoint.y;
-                        }
-                    }
-                }
-                
-                if (inWater) {
-                    if (wasOutside && typeof audioManager !== 'undefined') {
-                        audioManager.playGameSfx('minigolf', 'water');
-                    }
-                    if ((isHole13 || isHole15) && !obstacle.penaltyApplied) {
-                        // Hole 13 and Hole 15 special penalty: add stroke and reset ball
-                        this.strokesOnHole++;
-                        this.score++;
-                        this.updateStatsPanel();
-                        
-                        // Reset ball to entry point on water edge
-                        ball.x = waterEdgeX;
-                        ball.y = waterEdgeY;
-                        ball.vx = 0;
-                        ball.vy = 0;
-                        ball.isMoving = false;
-                        
-                        obstacle.penaltyApplied = true;
-                        
-                        // Visual feedback
-                        if (!this.isPreview && this.graphics && this.graphics.getScreenEffects) {
-                            const screenEffects = this.graphics.getScreenEffects();
-                            if (screenEffects) {
-                                screenEffects.flash(0xff0000, 8, 0.5);
-                                screenEffects.shake(5, 10);
-                            }
-                        }
-                    } else if (!isHole13 && !isHole15) {
-                        // Other holes: just heavy water drag
-                        this.ball.vx *= 0.90;
-                        this.ball.vy *= 0.90;
-                    }
-                } else {
-                    // Ball left water, reset penalty flag
-                    if (isHole13 || isHole15) {
-                        obstacle.penaltyApplied = false;
-                        obstacle.entryPoint = null;
-                    }
-                }
-                
-                // Track ball position for entry detection
-                obstacle.lastBallX = ball.x;
-                obstacle.lastBallY = ball.y;
-            } else if (obstacle.type === 'jumpPad') {
-                // Jump pad boosts the ball when touched
-                const dist = Utils.distance(ball.x, ball.y, obstacle.x, obstacle.y);
-                if (dist < (obstacle.radius || 25) + ball.radius) {
-                    // Boost ball speed in current direction
-                    const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
-                    const angle = Math.atan2(ball.vy, ball.vx);
-                    const boost = 3; // Speed boost
-                    ball.vx = Math.cos(angle) * (speed + boost);
-                    ball.vy = Math.sin(angle) * (speed + boost);
-                    
-                    // Push ball off pad
-                    const overlap = (obstacle.radius || 25) + ball.radius - dist;
-                    const padAngle = Math.atan2(ball.y - obstacle.y, ball.x - obstacle.x);
-                    ball.x += Math.cos(padAngle) * overlap;
-                    ball.y += Math.sin(padAngle) * overlap;
-                }
-            } else if (obstacle.type === 'ramp' || obstacle.type === 'slope') {
-                // Ramps and slopes affect ball velocity
-                const w = obstacle.width || 80;
-                const h = obstacle.height || 30;
-                const distX = Math.abs(ball.x - obstacle.x);
-                const distY = Math.abs(ball.y - obstacle.y);
-                
-                if (distX < w / 2 && distY < h / 2) {
-                    // Ball is on ramp - add acceleration based on ramp angle
-                    const angle = obstacle.angle || Math.PI / 6;
-                    const gravity = 0.3; // Gravity effect
-                    ball.vx += Math.sin(angle) * gravity * Math.cos(angle);
-                    ball.vy -= Math.cos(angle) * gravity * Math.sin(angle);
-                }
-            } else if (obstacle.type === 'brick' || obstacle.type === 'plank') {
-                // Rectangular obstacles - check collision
-                const distX = Math.abs(ball.x - obstacle.x);
-                const distY = Math.abs(ball.y - obstacle.y);
-                const halfWidth = (obstacle.width || 60) / 2;
-                const halfHeight = (obstacle.height || 20) / 2;
-                
-                if (distX < halfWidth + ball.radius && distY < halfHeight + ball.radius) {
-                    // Collision with rectangular obstacle
-                    const angle = Math.atan2(ball.y - obstacle.y, ball.x - obstacle.x);
-                    
-                    // Determine which side was hit
-                    let normalX = 0;
-                    let normalY = 0;
-                    if (distX / halfWidth > distY / halfHeight) {
-                        // Hit vertical side
-                        normalX = ball.x > obstacle.x ? 1 : -1;
-                    } else {
-                        // Hit horizontal side
-                        normalY = ball.y > obstacle.y ? 1 : -1;
-                    }
-                    
-                    // Reflect velocity
-                    const dot = ball.vx * normalX + ball.vy * normalY;
-                    ball.vx -= 2 * dot * normalX * this.bounceCoefficient;
-                    ball.vy -= 2 * dot * normalY * this.bounceCoefficient;
-                    
-                    // Push ball out
-                    const overlap = Math.min(halfWidth + ball.radius - distX, halfHeight + ball.radius - distY);
-                    ball.x += normalX * overlap;
-                    ball.y += normalY * overlap;
-                }
-            } else if (obstacle.type === 'rotatingBarrier') {
-                // Rotating barrier collision
-                const length = obstacle.length || 80;
-                const thickness = obstacle.thickness || 8;
-                const angle = obstacle.rotation || 0;
-                const pivotX = obstacle.pivotX || obstacle.x;
-                const pivotY = obstacle.pivotY || obstacle.y;
-                
-                // Calculate barrier endpoints
-                const cos = Math.cos(angle);
-                const sin = Math.sin(angle);
-                const barrierX1 = pivotX + cos * (-length / 2);
-                const barrierY1 = pivotY + sin * (-length / 2);
-                const barrierX2 = pivotX + cos * (length / 2);
-                const barrierY2 = pivotY + sin * (length / 2);
-                
-                // Check collision with barrier line segment
-                const dist = this.distanceToLineSegment(ball.x, ball.y, barrierX1, barrierY1, barrierX2, barrierY2);
-                
-                if (dist < ball.radius + thickness / 2) {
-                    // Collision with rotating barrier
-                    const lineAngle = Math.atan2(barrierY2 - barrierY1, barrierX2 - barrierX1);
-                    const normalX = -Math.sin(lineAngle);
-                    const normalY = Math.cos(lineAngle);
-                    
-                    // Reflect velocity
-                    const dot = ball.vx * normalX + ball.vy * normalY;
-                    ball.vx -= 2 * dot * normalX * this.bounceCoefficient;
-                    ball.vy -= 2 * dot * normalY * this.bounceCoefficient;
-                    
-                    // Add rotation influence
-                    const tangentSpeed = obstacle.rotationSpeed * length * 10;
-                    ball.vx += Math.cos(lineAngle) * tangentSpeed * 0.2;
-                    ball.vy += Math.sin(lineAngle) * tangentSpeed * 0.2;
-                    
-                    // Push ball out
-                    const overlap = ball.radius + thickness / 2 - dist;
-                    ball.x += normalX * overlap;
-                    ball.y += normalY * overlap;
-                }
-            }
-        }
-    }
-
-    checkHoleDetection() {
-        if (!this.currentHoleData) return;
-        if (this.sinking.isActive) return; // Don't check if already sinking
-        
-        const ball = this.ball;
+    finishHole() {
         const hole = this.currentHoleData;
-        const dist = Utils.distance(ball.x, ball.y, hole.holeX, hole.holeY);
-        const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
-        
-        // Use slightly larger detection radius for more forgiving hole detection
-        const detectionRadius = hole.holeRadius + 2;
-        
-        // Check if ball is in hole range
-        if (dist < detectionRadius) {
-            // Check if ball is slow enough to sink (moving slow or stopped in hole)
-            const canSink = (speed <= this.maxSinkSpeed && this.ball.isMoving) || (!this.ball.isMoving && speed < this.minVelocity);
-            
-            if (canSink) {
-                // Ball sinks successfully - only trigger if not already sinking
-                if (!this.sinking.isActive) {
-                    this.ball.isMoving = false;
-                    this.ball.vx = 0;
-                    this.ball.vy = 0;
-                    this.sinking.isActive = true;
-                    this.sinking.duration = 0;
-                    this.sinking.scale = 1;
-                    this.sinking.alpha = 1;
-                    this.sinking.startTime = Date.now(); // Track when sinking started
-                    if (typeof audioManager !== 'undefined') audioManager.playGameSfx('minigolf', 'sink');
-                    
-                    // Stop the ball at hole center
-                    this.ball.x = hole.holeX;
-                    this.ball.y = hole.holeY;
-                    
-                    // Screen effect
-                    if (!this.isPreview && this.graphics && this.graphics.getScreenEffects) {
-                        const screenEffects = this.graphics.getScreenEffects();
-                        if (screenEffects) {
-                            screenEffects.flash(0x00ff00, 5, 0.3);
-                        }
-                    }
-                }
-            } else if (hole.cupLip && speed > this.maxSinkSpeed) {
-                const lipAngle = Math.atan2(ball.y - hole.holeY, ball.x - hole.holeX);
-                ball.vx = Math.cos(lipAngle) * speed * 0.6;
-                ball.vy = Math.sin(lipAngle) * speed * 0.6;
-                ball.x = hole.holeX + Math.cos(lipAngle) * (detectionRadius + ball.radius * 0.5);
-                ball.y = hole.holeY + Math.sin(lipAngle) * (detectionRadius + ball.radius * 0.5);
-            } else if (speed > this.maxSinkSpeed && !this.speedWarning.isActive) {
-                // Ball too fast - show warning
-                this.speedWarning.isActive = true;
-                this.speedWarning.duration = 0;
-                
-                // Visual feedback
-                if (!this.isPreview && this.graphics && this.graphics.getScreenEffects) {
-                    const screenEffects = this.graphics.getScreenEffects();
-                    if (screenEffects) {
-                        screenEffects.shake(3, 5);
-                    }
-                }
-            }
-        }
+        this.sinking = { isActive: true, t: 0, fromX: this.ball.x, fromY: this.ball.y };
+        this.card[this.currentHole] = this.strokesOnHole;
+        this.gameState = 'holeDone';
+        this.holeDoneTimer = 190;
+        this.sfx('sink');
+        this.burst(hole.holeX, hole.holeY, [0xffd23f, 0xff5b8d, 0x5bd1ff, 0xffffff, 0x6fe08a], 46, 3.4, this.heightAt(hole.holeX, hole.holeY) + 8);
     }
 
-    updateStatsPanel() {
-        const statsPanel = document.getElementById('game-stats-panel');
-        if (!statsPanel) return;
-        
-        const statsContent = statsPanel.querySelector('.stats-content');
-        if (!statsContent) return;
-        
-        statsContent.innerHTML = `
-            <div class="stat-item">
-                <div class="stat-label">Current Hole</div>
-                <div class="stat-value">${this.currentHole + 1}/18</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-label">Strokes This Hole</div>
-                <div class="stat-value">${this.strokesOnHole}</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-label">Total Strokes</div>
-                <div class="stat-value">${this.score}</div>
-            </div>
-            ${this.currentHoleData ? `
-            <div class="stat-item">
-                <div class="stat-label">Par</div>
-                <div class="stat-value">${this.currentHoleData.par}</div>
-            </div>
-            ` : ''}
-        `;
+    resultName() {
+        const s = this.strokesOnHole;
+        const d = s - this.currentHoleData.par;
+        if (s === 1) return 'HOLE IN ONE!';
+        if (d <= -2) return 'EAGLE!';
+        if (d === -1) return 'BIRDIE!';
+        if (d === 0) return 'PAR';
+        if (d === 1) return 'BOGEY';
+        if (d === 2) return 'DOUBLE BOGEY';
+        return `+${d}`;
     }
 
     startGame() {
-        this.gameState = 'playing';
-        this.currentHole = 0;
         this.score = 0;
-        this.strokesOnHole = 0;
-        this.loadHole(this.currentHole);
-        if (typeof audioManager !== 'undefined') audioManager.playGameSfx('minigolf', 'start');
+        this.card = [];
+        this.loadHole(0);
+        this.gameState = 'playing';
+        this.sfx('start');
     }
 
     nextHole() {
-        // Advance to next hole
-        this.currentHole++;
-        
-        // Reset sinking state
-        this.sinking.isActive = false;
-        this.sinking.duration = 0;
-        this.sinking.scale = 1;
-        this.sinking.alpha = 1;
-        
-        if (this.currentHole < 18) {
-            // Load the next hole immediately
-            this.loadHole(this.currentHole);
-            // Ensure we're in playing state
-            this.gameState = 'playing';
-        } else {
-            // All holes complete
+        if (this.currentHole + 1 >= this.holes.length) {
             this.gameOver();
+            return;
         }
+        this.loadHole(this.currentHole + 1);
+        this.gameState = 'playing';
     }
 
     gameOver() {
         this.gameState = 'gameOver';
         if (typeof audioManager !== 'undefined') audioManager.playSfx('gameOver');
+        // Fewest strokes wins, so the shared "higher is better" check is bypassed
+        if (!highScoreManager.scores['minigolf']) highScoreManager.scores['minigolf'] = [];
+        const best = highScoreManager.scores['minigolf'];
+        const worst = best.length ? Math.max(...best.map((s) => s.score)) : Infinity;
+        if (best.length < 10 || this.score < worst) highScoreManager.requestNameEntry('minigolf', this.score);
+    }
 
-        // For minigolf, lower score is better
-        // We need to handle this specially since the high score manager assumes higher is better
-        if (!highScoreManager.scores['minigolf']) {
-            highScoreManager.scores['minigolf'] = [];
-        }
-        
-        const currentHighScores = highScoreManager.scores['minigolf'];
-        
-        // Check if this is a new low score (lower strokes = better)
-        let isNewLowScore = false;
-        if (currentHighScores.length === 0) {
-            isNewLowScore = true; // First score
-        } else if (currentHighScores.length < 10) {
-            isNewLowScore = true; // Less than 10 scores, always qualifies
+    // ── Input ───────────────────────────────────────────────────────
+
+    inputBlocked() {
+        const modal = document.getElementById('name-entry-modal');
+        return modal?.classList.contains('active') || document.getElementById('game-canvas') !== this.canvas;
+    }
+
+    setupInput() {
+        this.keydownHandler = (e) => {
+            if (this.inputBlocked()) return;
+            if (e.code === 'Space' || e.code === 'Enter') {
+                e.preventDefault();
+                if (this.gameState === 'menu' || this.gameState === 'gameOver') this.startGame();
+                else if (this.gameState === 'holeDone') this.nextHole();
+                else if (this.gameState === 'paused') this.gameState = 'playing';
+                return;
+            }
+            if (e.code === 'KeyP') {
+                if (this.gameState === 'playing') this.gameState = 'paused';
+                else if (this.gameState === 'paused') this.gameState = 'playing';
+                return;
+            }
+            const digit = /^Digit(\d)$/.exec(e.code);
+            if (digit && this.gameState !== 'menu') {
+                // Practice shortcut: 1-0 opens holes 1-10, Shift+1-8 opens 11-18
+                const n = Number(digit[1]);
+                const target = e.shiftKey ? n + 9 : (n + 9) % 10;
+                if (target >= 0 && target < this.holes.length) {
+                    this.score = 0;
+                    this.card = [];
+                    this.loadHole(target);
+                    this.gameState = 'playing';
+                }
+            }
+        };
+        this.pointerDownHandler = (e) => {
+            if (this.inputBlocked()) return;
+            if (this.gameState === 'menu' || this.gameState === 'gameOver') {
+                this.startGame();
+                return;
+            }
+            if (this.gameState === 'holeDone') {
+                if (this.sinking.t >= 1) this.nextHole();
+                return;
+            }
+            if (this.gameState !== 'playing' || this.ball.isMoving) return;
+            const p = this.graphics.screenToPlayfield(e.clientX, e.clientY);
+            if (!p || Math.hypot(p.x - this.ball.x, p.y - this.ball.y) > this.ball.radius + 20) return;
+            e.preventDefault();
+            this.aiming = { isAiming: true, currentX: p.x, currentY: p.y };
+        };
+        this.pointerMoveHandler = (e) => {
+            if (!this.aiming.isAiming) return;
+            const p = this.graphics.screenToPlayfield(e.clientX, e.clientY);
+            if (p) Object.assign(this.aiming, { currentX: p.x, currentY: p.y });
+        };
+        this.pointerUpHandler = (e) => {
+            if (!this.aiming.isAiming) return;
+            this.pointerMoveHandler(e);
+            const shot = this.currentShot();
+            this.aiming.isAiming = false;
+            if (!shot || this.ball.isMoving || this.gameState !== 'playing') return;
+            MinigolfPhysics.shoot(this.ball, shot.angle, shot.power);
+            this.strokesOnHole++;
+            this.score++;
+            this.sfx('putt');
+        };
+        document.addEventListener('keydown', this.keydownHandler);
+        this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
+        window.addEventListener('pointermove', this.pointerMoveHandler);
+        window.addEventListener('pointerup', this.pointerUpHandler);
+        this.canvas.style.touchAction = 'none';
+    }
+
+    currentShot() {
+        const dx = this.ball.x - this.aiming.currentX;
+        const dy = this.ball.y - this.aiming.currentY;
+        const d = Math.hypot(dx, dy);
+        if (d < 12) return null;
+        const max = MinigolfPhysics.GOLF.MAX_POWER;
+        return { angle: Math.atan2(dy, dx), power: Math.min(max, 1 + ((d - 12) / 190) * (max - 1)) };
+    }
+
+    // ── Rendering ───────────────────────────────────────────────────
+
+    sync() {
+        if (!this.ballMesh || this.isDestroyed) return;
+        const ball = this.ball;
+        const hole = this.currentHoleData;
+        const R = ball.radius;
+        const t = this.time;
+
+        if (this.sinking.isActive) {
+            const k = this.sinking.t;
+            const slide = Math.min(1, k * 2.4);
+            const x = this.sinking.fromX + (hole.holeX - this.sinking.fromX) * slide;
+            const y = this.sinking.fromY + (hole.holeY - this.sinking.fromY) * slide;
+            const drop = Math.max(0, (k - 0.15) / 0.85);
+            this.ballMesh.position.set(x, -y, this.heightAt(hole.holeX, hole.holeY) + R - drop * drop * 23);
         } else {
-            // Check if this score is lower than the highest (worst) score
-            const worstScore = Math.max(...currentHighScores.map(s => s.score));
-            isNewLowScore = this.score < worstScore;
+            this.ballMesh.position.set(ball.x, -ball.y, this.heightAt(ball.x, ball.y) + R);
         }
-        
-        if (isNewLowScore) {
-            // Manually add the score to trigger name entry
-            // We'll handle the sorting manually in addScore
-            highScoreManager.requestNameEntry('minigolf', this.score);
+
+        const canShoot = this.gameState === 'playing' && !ball.isMoving;
+        this.halo.visible = canShoot;
+        if (canShoot) {
+            this.halo.position.set(ball.x, -ball.y, this.heightAt(ball.x, ball.y) + 1.4);
+            this.halo.scale.setScalar(1 + 0.12 * Math.sin(t * 0.09));
+            this.halo.material.opacity = this.aiming.isAiming ? 0.25 : 0.7;
         }
+
+        const shot = this.aiming.isAiming && canShoot ? this.currentShot() : null;
+        this.aimGroup.visible = !!shot;
+        if (shot) {
+            const f = shot.power / MinigolfPhysics.GOLF.MAX_POWER;
+            const color = new THREE.Color().setHSL(0.36 * (1 - f), 0.95, 0.55);
+            const reach = 30 + f * 170;
+            this.aimDots.forEach((d, i) => {
+                const o = 16 + (i / (this.aimDots.length - 1)) * reach;
+                const x = ball.x + Math.cos(shot.angle) * o;
+                const y = ball.y + Math.sin(shot.angle) * o;
+                d.position.set(x, -y, this.heightAt(x, y) + 2);
+                d.material.color.copy(color);
+                d.material.opacity = 1 - i * 0.045;
+            });
+        }
+
+        this.movers.forEach((fn) => fn(t));
+        this.spinning.forEach((fn) => fn(t));
+        this.waterMats.forEach((m) => {
+            m.map.offset.set(t * 0.0007, Math.sin(t * 0.008) * 0.04);
+        });
+        this.bumperViews.forEach((v) => {
+            v.hit = Math.max(0, v.hit - 0.06);
+            v.g.scale.setScalar(1 + v.hit * 0.2);
+            v.glow.emissiveIntensity = 0.45 + v.hit * 2;
+        });
+
+        const cloth = this.cloth.geometry.attributes.position;
+        for (let i = 0; i < cloth.count; i++) {
+            const x = cloth.getX(i);
+            cloth.setZ(i, Math.sin(x * 0.28 - t * 0.12) * x * 0.09);
+        }
+        cloth.needsUpdate = true;
+        const near = Math.hypot(ball.x - hole.holeX, ball.y - hole.holeY) < 46 || this.sinking.isActive;
+        this.flagParts.forEach((m) => { m.material.opacity += ((near ? 0.12 : 1) - m.material.opacity) * 0.15; });
+
+        this.sparks.forEach((s, i) => {
+            const p = this.particles[i];
+            s.visible = !!p;
+            if (!p) return;
+            s.position.set(p.x, -p.y, p.z);
+            s.material.color.setHex(p.color);
+            s.scale.setScalar(Math.min(1, p.life / 14));
+        });
+
+        this.syncOverlay();
+    }
+
+    holeIcon(i, cls = '') {
+        const h = this.holes[i];
+        const theme = MG_THEMES[h.theme];
+        const poly = (pts) => pts.map((p) => p.join(',')).join(' ');
+        return `<svg viewBox="50 40 700 520" class="${cls}">
+            <polygon points="${poly(h.outline)}" fill="${theme.turf[0]}" stroke="${theme.wall.kind === 'stripes' ? theme.wall.dark : theme.wall.light}" stroke-width="22" stroke-linejoin="round"/>
+            ${h.water.map((w) => (w.w
+                ? `<rect x="${w.x - w.w / 2}" y="${w.y - w.h / 2}" width="${w.w}" height="${w.h}" fill="#3aa7dd"/>`
+                : `<circle cx="${w.x}" cy="${w.y}" r="${(w.r + (w.inner || 0)) / 2}" fill="${w.inner ? 'none' : '#3aa7dd'}" stroke="#3aa7dd" stroke-width="${w.inner ? w.r - w.inner : 0}"/>`)).join('')}
+            ${h.sand.map((s) => `<circle cx="${s.x}" cy="${s.y}" r="${s.r}" fill="#ecd596"/>`).join('')}
+            ${h.bumpers.map((b) => `<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="#ff5b8d"/>`).join('')}
+            ${h.innerWalls.map((l) => `<polyline points="${poly(l)}" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/>`).join('')}
+            <circle cx="${h.startX}" cy="${h.startY}" r="17" fill="#fff"/>
+            <circle cx="${h.holeX}" cy="${h.holeY}" r="20" fill="#111"/>
+            <path d="M${h.holeX} ${h.holeY} v-90 l60 24 l-60 24" fill="#ff2e4c" stroke="#fff" stroke-width="8"/>
+        </svg>`;
+    }
+
+    syncOverlay() {
+        const o = this.overlay;
+        const s = this.gameState;
+        const hole = this.currentHoleData;
+        const playing = s === 'playing' || s === 'paused' || s === 'holeDone';
+        const over = Math.max(0, this.strokesOnHole - hole.par);
+        const balls = Array.from({ length: Math.max(hole.par, Math.min(this.strokesOnHole, 10)) }, (_, i) =>
+            `<i class="${i < this.strokesOnHole ? (i >= hole.par ? 'over' : 'used') : ''}"></i>`).join('');
+        o.set('hud', playing ? `
+            <div class="mg-flag"><b>${this.currentHole + 1}</b></div>
+            <div><h3>${hole.name}</h3><div class="mg-balls" title="Strokes against par">${balls}${over ? `<em>+${over}</em>` : ''}</div></div>` : '', playing ? 'mg-hud' : '');
+        o.set('msg', this.message && playing ? this.message.text : '', this.message && playing ? 'mg-msg' : '');
+
+        let card = '';
+        if (s === 'holeDone' && this.sinking.t >= 0.9) {
+            const d = this.strokesOnHole - hole.par;
+            card = `<div class="mg-card ${d < 0 ? 'great' : d === 0 ? 'good' : 'meh'}">
+                <h2>${this.resultName()}</h2>
+                <div class="mg-row">${this.card.map((n, i) => `<span class="${n < this.holes[i].par ? 'great' : n === this.holes[i].par ? 'good' : 'meh'}">${n}</span>`).join('')}</div>
+            </div>`;
+        } else if (s === 'paused') {
+            card = '<div class="mg-card good"><h2>PAUSED</h2></div>';
+        } else if (s === 'menu') {
+            card = `<div class="mg-menu"><h1>MINI <span>GOLF</span></h1>
+                <div class="mg-course">${this.holes.map((_, i) => `<div>${this.holeIcon(i)}<b>${i + 1}</b></div>`).join('')}</div>
+                <div class="go-start">PRESS SPACE</div></div>`;
+        } else if (s === 'gameOver') {
+            const par = this.holes.reduce((n, h) => n + h.par, 0);
+            card = `<div class="mg-menu"><h1>${this.score} <span>${this.score <= par ? `${par - this.score} UNDER` : `${this.score - par} OVER`}</span></h1>
+                <div class="mg-course">${this.holes.map((h, i) => `<div>${this.holeIcon(i)}<b class="${(this.card[i] ?? 99) < h.par ? 'great' : this.card[i] === h.par ? 'good' : 'meh'}">${this.card[i] ?? '-'}</b></div>`).join('')}</div>
+                <div class="go-start">PLAY AGAIN</div></div>`;
+        }
+        o.set('card', card, card ? 'go-center' : '');
+        this.updateStatsPanel();
+    }
+
+    updateStatsPanel() {
+        const el = document.getElementById('game-stats-panel')?.querySelector('.stats-content');
+        const key = `${this.currentHole}|${this.strokesOnHole}|${this.score}`;
+        if (!el || (key === this._statsKey && el.childElementCount)) return;
+        this._statsKey = key;
+        const row = (l, v) => `<div class="stat-item"><div class="stat-label">${l}</div><div class="stat-value">${v}</div></div>`;
+        el.innerHTML = row('Hole', `${this.currentHole + 1}/${this.holes.length}`) + row('Par', this.currentHoleData.par) +
+            row('Strokes', this.strokesOnHole) + row('Total', this.score);
     }
 
     drawPreview() {
         const ctx = this.ctx;
-        const width = this.width;
-        const height = this.height;
-        
-        // Background
-        ctx.fillStyle = '#1a5530';
-        ctx.fillRect(0, 0, width, height);
-        
-        // Draw simple course preview
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
+        const w = this.width;
+        const h = this.height;
+        ctx.fillStyle = '#2f8a45';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#111';
         ctx.beginPath();
-        ctx.moveTo(20, height / 2);
-        ctx.lineTo(width - 20, height / 2);
-        ctx.stroke();
-        
-        // Ball
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(30, height / 2, 6, 0, Math.PI * 2);
+        ctx.arc(w - 30, h / 2, 8, 0, Math.PI * 2);
         ctx.fill();
-        
-        // Hole
-        ctx.fillStyle = '#000000';
+        ctx.fillStyle = '#fff';
         ctx.beginPath();
-        ctx.arc(width - 30, height / 2, 8, 0, Math.PI * 2);
+        ctx.arc(30, h / 2, 6, 0, Math.PI * 2);
         ctx.fill();
-        
-        // Text
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 14px Courier New';
-        ctx.textAlign = 'center';
-        ctx.fillText('MINI GOLF', width / 2, height - 10);
+    }
+
+    cleanup() {
+        this.isDestroyed = true;
+        document.removeEventListener('keydown', this.keydownHandler);
+        this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+        window.removeEventListener('pointermove', this.pointerMoveHandler);
+        window.removeEventListener('pointerup', this.pointerUpHandler);
+        this.overlay?.destroy();
+        this.graphics?.getTicker?.().remove(this.tickerCallback);
+        if (this.stage) this.disposeStage();
+        this.graphics?.stop?.();
+        this.graphics?.destroy?.();
     }
 }
 
+/** Canvas painting for course surfaces. */
+const MG_PAINT = {
+    path(ctx, pts) {
+        ctx.beginPath();
+        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+    },
+
+    speckle(ctx, n, w, h, colors, rand, size = 2) {
+        for (let i = 0; i < n; i++) {
+            ctx.fillStyle = colors[Math.floor(rand() * colors.length)];
+            const s = size * (0.4 + rand());
+            ctx.fillRect(rand() * w, rand() * h, s, s);
+        }
+    },
+
+    blob(ctx, x, y, r, rand, wobble = 0.12) {
+        const n = 14;
+        const pts = Array.from({ length: n }, (_, i) => {
+            const a = (i / n) * Math.PI * 2;
+            const k = r * (1 - wobble / 2 + rand() * wobble);
+            return [x + Math.cos(a) * k, y + Math.sin(a) * k];
+        });
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+            const [x1, y1] = pts[i];
+            const [x2, y2] = pts[(i + 1) % n];
+            if (i === 0) ctx.moveTo((x1 + pts[n - 1][0]) / 2, (y1 + pts[n - 1][1]) / 2);
+            ctx.quadraticCurveTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2);
+        }
+        ctx.closePath();
+    },
+
+    green(ctx, hole, theme, rand) {
+        const road = hole.theme === 'road';
+        ctx.save();
+        this.path(ctx, hole.outline);
+        ctx.clip();
+        ctx.fillStyle = theme.turf[0];
+        ctx.fillRect(0, 0, 800, 600);
+
+        if (!road) {
+            // Mown stripes on the diagonal
+            ctx.save();
+            ctx.translate(400, 300);
+            ctx.rotate(-0.42);
+            ctx.fillStyle = theme.turf[1];
+            for (let x = -600; x < 600; x += 56) ctx.fillRect(x, -600, 28, 1200);
+            ctx.restore();
+        }
+        for (let i = 0; i < (road ? 9000 : 26000); i++) {
+            const x = rand() * 800;
+            const y = rand() * 600;
+            ctx.strokeStyle = theme.blade[rand() > 0.55 ? 1 : 0];
+            ctx.globalAlpha = 0.16 + rand() * 0.22;
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + (rand() - 0.5) * 2, y - (road ? 0.8 : 2 + rand() * 2.5));
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        if (hole.theme === 'lava') this.cracks(ctx, 800, 600, rand, 9, 'rgba(255,110,30,0.5)');
+        if (road) this.lanes(ctx, hole);
+
+        hole.slopes.forEach((s) => {
+            const ang = Math.atan2(s.ay || 0, s.ax || 0);
+            const reach = (Math.abs(Math.cos(ang)) * s.w + Math.abs(Math.sin(ang)) * s.h) / 2;
+            const g = ctx.createLinearGradient(s.x - Math.cos(ang) * reach, s.y - Math.sin(ang) * reach, s.x + Math.cos(ang) * reach, s.y + Math.sin(ang) * reach);
+            g.addColorStop(0, 'rgba(255,255,220,0.36)');
+            g.addColorStop(1, 'rgba(0,25,20,0.42)');
+            ctx.fillStyle = g;
+            ctx.fillRect(s.x - s.w / 2, s.y - s.h / 2, s.w, s.h);
+            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (let x = s.x - s.w / 2 + 34; x < s.x + s.w / 2 - 10; x += 64) {
+                for (let y = s.y - s.h / 2 + 30; y < s.y + s.h / 2 - 10; y += 56) {
+                    ctx.save();
+                    ctx.translate(x, y);
+                    ctx.rotate(ang);
+                    ctx.beginPath();
+                    ctx.moveTo(-5, -9);
+                    ctx.lineTo(5, 0);
+                    ctx.lineTo(-5, 9);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        });
+
+        hole.mounds.forEach((m) => {
+            const hill = m.force > 0;
+            for (let i = 1; i <= 6; i++) {
+                ctx.strokeStyle = hill ? 'rgba(255,240,190,0.2)' : 'rgba(0,25,40,0.24)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, (m.flat || 0) + ((m.r - (m.flat || 0)) * i) / 6, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            if (hole.theme === 'lava') {
+                const g = ctx.createRadialGradient(m.x, m.y, m.flat, m.x, m.y, m.r);
+                g.addColorStop(0, 'rgba(70,40,34,0.95)');
+                g.addColorStop(0.75, 'rgba(88,58,46,0.8)');
+                g.addColorStop(1, 'rgba(88,58,46,0)');
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+                ctx.fill();
+                for (let i = 0; i < 11; i++) {
+                    let a = (i / 11) * Math.PI * 2 + rand() * 0.3;
+                    let d = m.flat;
+                    const len = m.flat + (m.r - m.flat) * (0.45 + rand() * 0.5);
+                    ctx.beginPath();
+                    ctx.moveTo(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d);
+                    while (d < len) {
+                        d += 7;
+                        a += (rand() - 0.5) * 0.14;
+                        ctx.lineTo(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d);
+                    }
+                    ctx.strokeStyle = 'rgba(255,90,10,0.85)';
+                    ctx.lineWidth = 5;
+                    ctx.stroke();
+                    ctx.strokeStyle = '#ffd75e';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+            }
+        });
+
+        hole.sand.forEach((s) => {
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.5)';
+            ctx.shadowBlur = 8;
+            this.blob(ctx, s.x, s.y, s.r + 3, rand);
+            ctx.fillStyle = '#b99a5c';
+            ctx.fill();
+            ctx.restore();
+            ctx.save();
+            this.blob(ctx, s.x + 1, s.y + 2, s.r - 1, rand, 0.06);
+            ctx.clip();
+            const g = ctx.createRadialGradient(s.x - s.r * 0.3, s.y - s.r * 0.3, 2, s.x, s.y, s.r);
+            g.addColorStop(0, '#f8e8b8');
+            g.addColorStop(1, '#dcc07c');
+            ctx.fillStyle = g;
+            ctx.fillRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+            ctx.strokeStyle = 'rgba(160,125,65,0.35)';
+            ctx.lineWidth = 1.2;
+            for (let r = 5; r < s.r * 1.6; r += 5) {
+                ctx.beginPath();
+                ctx.arc(s.x - s.r * 0.5, s.y + s.r * 0.4, r, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            for (let i = 0; i < 160; i++) {
+                ctx.fillStyle = rand() > 0.5 ? 'rgba(255,250,220,0.8)' : 'rgba(150,115,60,0.5)';
+                ctx.fillRect(s.x + (rand() - 0.5) * s.r * 2, s.y + (rand() - 0.5) * s.r * 2, 1.1, 1.1);
+            }
+            ctx.restore();
+        });
+
+        hole.water.forEach((w) => {
+            const shape = (grow) => {
+                ctx.beginPath();
+                if (w.w) ctx.rect(w.x - w.w / 2 - grow, w.y - w.h / 2 - grow, w.w + grow * 2, w.h + grow * 2);
+                else {
+                    ctx.arc(w.x, w.y, w.r + grow, 0, Math.PI * 2);
+                    if (w.inner) ctx.arc(w.x, w.y, w.inner - grow, 0, Math.PI * 2, true);
+                }
+            };
+            shape(4);
+            ctx.fillStyle = '#cfc6ae';
+            ctx.fill();
+            shape(1);
+            ctx.fillStyle = '#7d7664';
+            ctx.fill();
+            ctx.save();
+            shape(-2);
+            ctx.clip();
+            ctx.fillStyle = '#1b7fb3';
+            ctx.fillRect(0, 0, 800, 600);
+            shape(-2);
+            ctx.strokeStyle = 'rgba(120,225,245,0.55)';
+            ctx.lineWidth = 18;
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(5,40,70,0.5)';
+            ctx.lineWidth = 6;
+            ctx.stroke();
+            ctx.restore();
+        });
+
+        hole.boosts.forEach((b) => {
+            ctx.fillStyle = '#23272f';
+            ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+            ctx.strokeStyle = '#ffe14a';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(b.x - b.w / 2 + 2, b.y - b.h / 2 + 2, b.w - 4, b.h - 4);
+        });
+
+        // Tee mat
+        ctx.save();
+        ctx.translate(hole.startX, hole.startY);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(-20, -18, 44, 40);
+        ctx.fillStyle = '#1d5b3a';
+        ctx.fillRect(-22, -20, 44, 40);
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-19, -17, 38, 34);
+        ctx.restore();
+
+        // Contact shade along every wall
+        ctx.lineJoin = 'round';
+        for (let i = 5; i > 0; i--) {
+            ctx.strokeStyle = 'rgba(0,18,10,0.11)';
+            ctx.lineWidth = 12 + i * 5;
+            hole.walls.forEach(([x1, y1, x2, y2]) => {
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            });
+        }
+        ctx.restore();
+
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.beginPath();
+        ctx.arc(hole.holeX, hole.holeY, MinigolfPhysics.GOLF.CUP_R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+    },
+
+    lanes(ctx, hole) {
+        ctx.lineWidth = 3;
+        if (hole.sliders.length) {
+            [367, 277, 455, 187].forEach((y, i) => {
+                ctx.strokeStyle = i < 2 ? 'rgba(255,214,60,0.9)' : 'rgba(255,255,255,0.8)';
+                ctx.setLineDash(i < 2 ? [22, 16] : []);
+                ctx.beginPath();
+                ctx.moveTo(170, y);
+                ctx.lineTo(630, y);
+                ctx.stroke();
+            });
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#4b9c52';
+            ctx.fillRect(170, 60, 460, 122);
+            ctx.fillRect(170, 460, 460, 80);
+        } else {
+            ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+            ctx.setLineDash([26, 20]);
+            ctx.strokeRect(160, 136, 480, 330);
+            ctx.setLineDash([]);
+            for (let r = 0; r < 2; r++) {
+                for (let c = 0; c < 9; c++) {
+                    ctx.fillStyle = (r + c) % 2 ? '#fff' : '#15171a';
+                    ctx.fillRect(86 + c * 17, 330 + r * 14, 17, 14);
+                }
+            }
+        }
+    },
+
+    cracks(ctx, w, h, rand, n, color) {
+        for (let i = 0; i < n; i++) {
+            let x = rand() * w;
+            let y = rand() * h;
+            let a = rand() * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            for (let k = 0; k < 16; k++) {
+                a += (rand() - 0.5) * 1.1;
+                x += Math.cos(a) * 14;
+                y += Math.sin(a) * 14;
+                ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+        }
+    },
+
+    ground(ctx, w, h, kind, rand) {
+        const fill = (c) => {
+            ctx.fillStyle = c;
+            ctx.fillRect(0, 0, w, h);
+        };
+        const cells = (size, colors, gap) => {
+            for (let y = 0; y < h; y += size) {
+                for (let x = (y / size) % 2 ? -size / 2 : 0; x < w; x += size) {
+                    ctx.fillStyle = colors[Math.floor(rand() * colors.length)];
+                    ctx.beginPath();
+                    ctx.roundRect(x + gap / 2, y + gap / 2, size - gap, size - gap, size * 0.22);
+                    ctx.fill();
+                    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+                    ctx.fillRect(x + gap, y + gap, size - gap * 2, 2);
+                }
+            }
+        };
+        if (kind === 'meadow') {
+            fill('#3a7d3c');
+            for (let i = 0; i < 160; i++) {
+                ctx.fillStyle = rand() > 0.5 ? 'rgba(90,160,70,0.25)' : 'rgba(25,70,35,0.25)';
+                this.blob(ctx, rand() * w, rand() * h, 30 + rand() * 70, rand, 0.4);
+                ctx.fill();
+            }
+            for (let i = 0; i < 22000; i++) {
+                const x = rand() * w;
+                const y = rand() * h;
+                ctx.strokeStyle = ['#2c6a30', '#5aa04e', '#79bb5e'][Math.floor(rand() * 3)];
+                ctx.globalAlpha = 0.5;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x + (rand() - 0.5) * 4, y - 3 - rand() * 5);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+            this.speckle(ctx, 500, w, h, ['#fff', '#ffe36b', '#ff9fc0'], rand, 3);
+        } else if (kind === 'sea') {
+            const g = ctx.createRadialGradient(w / 2, h / 2, 200, w / 2, h / 2, 800);
+            g.addColorStop(0, '#3ab4c4');
+            g.addColorStop(1, '#136a92');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 900; i++) {
+                const x = rand() * w;
+                const y = rand() * h;
+                const l = 10 + rand() * 26;
+                ctx.strokeStyle = rand() > 0.4 ? 'rgba(210,250,255,0.34)' : 'rgba(5,60,95,0.3)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.quadraticCurveTo(x + l / 2, y - 6, x + l, y);
+                ctx.stroke();
+            }
+        } else if (kind === 'candy') {
+            fill('#f79cc4');
+            for (let i = 0; i < 26; i++) {
+                const x = rand() * w;
+                const y = rand() * h;
+                ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+                ctx.lineWidth = 9;
+                ctx.beginPath();
+                for (let a = 0; a < 14; a += 0.25) ctx.lineTo(x + Math.cos(a) * a * 5, y + Math.sin(a) * a * 5);
+                ctx.stroke();
+            }
+            for (let i = 0; i < 900; i++) {
+                ctx.save();
+                ctx.translate(rand() * w, rand() * h);
+                ctx.rotate(rand() * 6);
+                ctx.fillStyle = ['#ff3d7f', '#35c6ff', '#ffd23f', '#7be08a', '#fff'][Math.floor(rand() * 5)];
+                ctx.fillRect(-6, -2, 12, 4);
+                ctx.restore();
+            }
+        } else if (kind === 'lava') {
+            fill('#ff7a1c');
+            for (let i = 0; i < 260; i++) {
+                ctx.fillStyle = rand() > 0.5 ? 'rgba(255,205,70,0.6)' : 'rgba(225,50,10,0.5)';
+                this.blob(ctx, rand() * w, rand() * h, 12 + rand() * 34, rand, 0.5);
+                ctx.fill();
+            }
+            for (let y = 0; y < h + 60; y += 58) {
+                for (let x = 0; x < w + 60; x += 62) {
+                    ctx.fillStyle = ['#2b1f1d', '#362724', '#221817'][Math.floor(rand() * 3)];
+                    this.blob(ctx, x + (rand() - 0.5) * 22, y + (rand() - 0.5) * 22, 29 + rand() * 9, rand, 0.4);
+                    ctx.fill();
+                }
+            }
+        } else if (kind === 'workshop') {
+            for (let y = 0; y < h; y += 40) {
+                for (let x = -((y * 7) % 260); x < w; x += 260) {
+                    ctx.fillStyle = ['#5d3f26', '#6a482c', '#533720'][Math.floor(rand() * 3)];
+                    ctx.fillRect(x + 1, y + 1, 258, 38);
+                    ctx.strokeStyle = 'rgba(30,16,6,0.35)';
+                    for (let k = 0; k < 5; k++) {
+                        const gy = y + 6 + rand() * 28;
+                        ctx.beginPath();
+                        ctx.moveTo(x + 4, gy);
+                        ctx.bezierCurveTo(x + 80, gy - 5, x + 170, gy + 5, x + 254, gy);
+                        ctx.stroke();
+                    }
+                }
+            }
+        } else if (kind === 'cobble') {
+            fill('#3c3a33');
+            cells(34, ['#77725f', '#857f6d', '#6a6656', '#8f8a78'], 5);
+            this.speckle(ctx, 3000, w, h, ['rgba(80,120,60,0.5)', 'rgba(0,0,0,0.2)'], rand, 4);
+        } else {
+            fill('#59626b');
+            cells(50, ['#9aa3aa', '#a5adb4', '#919aa1'], 3);
+            this.speckle(ctx, 3000, w, h, ['rgba(0,0,0,0.15)', 'rgba(255,255,255,0.2)'], rand, 2);
+        }
+    },
+
+    wall(ctx, w, h, spec, rand) {
+        ctx.fillStyle = spec.dark;
+        ctx.fillRect(0, 0, w, h);
+        if (spec.kind === 'bricks') {
+            for (let r = 0; r < 4; r++) {
+                for (let c = -1; c < 4; c++) {
+                    ctx.globalAlpha = 1;
+                    ctx.fillStyle = spec.base;
+                    const x = c * 64 + (r % 2 ? 32 : 0) + 2;
+                    ctx.fillRect(x, r * 32 + 2, 60, 28);
+                    ctx.globalAlpha = 0.12 + rand() * 0.3;
+                    ctx.fillStyle = rand() > 0.5 ? spec.light : spec.dark;
+                    ctx.fillRect(x, r * 32 + 2, 60, 28);
+                    ctx.globalAlpha = 0.6;
+                    ctx.fillStyle = spec.light;
+                    ctx.fillRect(x, r * 32 + 2, 60, 3);
+                }
+            }
+        } else if (spec.kind === 'stripes') {
+            ctx.fillStyle = spec.base;
+            for (let x = -h; x < w + h; x += 64) {
+                ctx.beginPath();
+                ctx.moveTo(x, h);
+                ctx.lineTo(x + 32, h);
+                ctx.lineTo(x + 32 + h, 0);
+                ctx.lineTo(x + h, 0);
+                ctx.fill();
+            }
+        } else {
+            for (let r = 0; r < 4; r++) {
+                ctx.fillStyle = spec.base;
+                ctx.fillRect(0, r * 32 + 1, w, 30);
+                for (let k = 0; k < 12; k++) {
+                    ctx.strokeStyle = rand() > 0.5 ? spec.dark : spec.light;
+                    ctx.globalAlpha = 0.35;
+                    const y = r * 32 + 3 + rand() * 26;
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.bezierCurveTo(w * 0.3, y - 3, w * 0.6, y + 3, w, y);
+                    ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+            }
+        }
+        ctx.globalAlpha = 1;
+    },
+
+    caustics(ctx, w, h, rand) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 46; i++) {
+            const x = rand() * w;
+            const y = rand() * h;
+            const r = 14 + rand() * 22;
+            ctx.strokeStyle = `rgba(120,215,240,${0.25 + rand() * 0.35})`;
+            ctx.lineWidth = 1.5 + rand() * 2.5;
+            for (const ox of [-w, 0, w]) {
+                for (const oy of [-h, 0, h]) {
+                    ctx.beginPath();
+                    ctx.ellipse(x + ox, y + oy, r, r * 0.7, i, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            }
+        }
+    },
+
+    infield(ctx, rand) {
+        ctx.fillStyle = '#4a9b4c';
+        ctx.fillRect(0, 0, 800, 600);
+        this.speckle(ctx, 9000, 800, 600, ['#3b8540', '#66b45f', '#2f7437'], rand, 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(262, 212, 306, 176);
+        ctx.fillStyle = '#fff';
+        ctx.font = '900 54px "Arial Black", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('SPEEDWAY', 415, 320, 280);
+    },
+
+    swirl(ctx, w, color) {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, w, w);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        for (let a = 0; a < 26; a += 0.15) ctx.lineTo(w / 2 + Math.cos(a) * a * 2.7, w / 2 + Math.sin(a) * a * 2.7);
+        ctx.stroke();
+    },
+
+    windows(ctx, rand) {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, 64, 64);
+        for (let y = 5; y < 60; y += 14) {
+            for (let x = 5; x < 60; x += 14) {
+                ctx.fillStyle = rand() > 0.6 ? '#ffe9a0' : '#3b5468';
+                ctx.fillRect(x, y, 8, 9);
+            }
+        }
+    }
+};
+
 function initMinigolf() {
     const canvas = document.getElementById('minigolf-preview');
-    if (!canvas) return;
-    new MinigolfGame(canvas);
+    if (canvas) new MinigolfGame(canvas);
 }
