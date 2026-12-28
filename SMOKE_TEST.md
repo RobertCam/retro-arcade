@@ -34,7 +34,7 @@ Run `npm run dev` and open http://localhost:8000 before testing.
 2. Containment Grid (jezzball) — click fires a wall both ways, right-click turns it, a ball hitting an unfinished wall costs a life, 75% clears the reactor, the next one waits for Space, P pauses and resumes
 3. Rivet Rage (rivet-rage) — move, auto-fire, view scrolls across each sector, sectors look different, picture level-up cards, amber outline when hidden behind scenery
 4. Tetra Stack (tetris) — pieces fall and lock, full rows burst, the world changes every two levels, P pauses and resumes
-5. Mousetrap (mouse-pacman) — mouse stays visible behind walls, map matches the maze, four rooms in turn, each new room waits for Space
+5. Mousetrap (mouse-pacman) — mouse stays visible behind walls, map matches the maze, cats hunt the mouse, four rooms in turn, each new room waits for Space
 6. Mini Golf (minigolf) — drag to aim and shoot; ball never rests over the cup; water costs a stroke and returns the ball (`node scripts/validate-minigolf.js`)
 7. Star Siege — shots reach the top; ships loop out and dive past the bunkers
 8. Circuit Breaker — click tiles, pull the lever; current flows when closed, fire and a blown fuse when not (`node scripts/validate-circuit-levels.js`)

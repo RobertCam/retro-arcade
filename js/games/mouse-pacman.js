@@ -38,6 +38,8 @@ class MousePacmanGame {
             y: 23,
             direction: 3, // start facing up the opening straight
             nextDirection: 3,
+            prevX: 14,
+            prevY: 23,
             moveTimer: 0,
             moveDelay: this.baseMouseDelay,
             mouthFrame: 0,
@@ -293,39 +295,42 @@ class MousePacmanGame {
 
     getDifficulty() {
         const level = this.level || 1;
+        // Delays are milliseconds per cell, so a smaller number is faster.
+        // Cats stay a little slower than the mouse, close enough that a missed
+        // turn lets them catch up. Scatter is the short breather between hunts.
         if (level <= 1) {
             return {
                 catCount: 2,
-                catDelay: 340,
+                catDelay: 198,
+                frightenedDelay: 250,
                 mouseDelay: 170,
-                powerMs: 8500,
-                introScatterMs: 4500,
-                scatterMs: 3000,
-                chaseMs: 3800,
-                wanderBonus: 0.12
+                powerMs: 8000,
+                introScatterMs: 1800,
+                scatterMs: 1600,
+                chaseMs: 8000
             };
         }
         if (level === 2) {
             return {
                 catCount: 3,
-                catDelay: 315,
+                catDelay: 182,
+                frightenedDelay: 230,
                 mouseDelay: 160,
-                powerMs: 8000,
-                introScatterMs: 3200,
-                scatterMs: 2400,
-                chaseMs: 4200,
-                wanderBonus: 0.05
+                powerMs: 7500,
+                introScatterMs: 1200,
+                scatterMs: 1300,
+                chaseMs: 9000
             };
         }
         return {
             catCount: 3,
-            catDelay: Math.max(250, this.baseCatDelay),
-            mouseDelay: Math.max(145, this.baseMouseDelay - (level - 3) * 5),
-            powerMs: 7500,
-            introScatterMs: 2400,
-            scatterMs: 2000,
-            chaseMs: 4800,
-            wanderBonus: 0
+            catDelay: Math.max(158, 174 - (level - 3) * 4),
+            frightenedDelay: 210,
+            mouseDelay: Math.max(145, 155 - (level - 3) * 3),
+            powerMs: 7000,
+            introScatterMs: 800,
+            scatterMs: 1100,
+            chaseMs: 10000
         };
     }
 
@@ -333,23 +338,21 @@ class MousePacmanGame {
         const diff = this.getDifficulty();
         this.powerModeDuration = diff.powerMs;
 
-        // Near ghost-house / top lanes — far from bottom start
+        // Top corners and the middle lane, away from the mouse's start
         const roster = [
-            {
-                x: 1, y: 1, dir: 0,
-                personality: this.level <= 1 ? 'roam' : 'chase',
-                color: '#ff5555', name: 'Blinky'
-            },
+            { x: 1, y: 1, dir: 0, personality: 'chase', color: '#ff5555', name: 'Blinky' },
             { x: 26, y: 1, dir: 2, personality: 'flank', color: '#ffb8ff', name: 'Pinky' },
-            { x: 14, y: 11, dir: 1, personality: 'roam', color: '#55ffff', name: 'Inky' }
+            { x: 14, y: 11, dir: 1, personality: 'cut', color: '#55ffff', name: 'Inky' }
         ];
 
         this.cats = roster.slice(0, diff.catCount).map((pos, index) => ({
             x: pos.x,
             y: pos.y,
+            prevX: pos.x,
+            prevY: pos.y,
             direction: pos.dir,
-            moveTimer: 400 + index * 180,
-            moveDelay: diff.catDelay + index * 40,
+            moveTimer: 280 + index * 90,
+            moveDelay: diff.catDelay + index * 8,
             color: pos.color,
             name: pos.name,
             personality: pos.personality,
@@ -524,6 +527,8 @@ class MousePacmanGame {
         this.mouse.y = this.mouseStartPos.y;
         this.mouse.direction = 3;
         this.mouse.nextDirection = 3;
+        this.mouse.prevX = this.mouse.x;
+        this.mouse.prevY = this.mouse.y;
         this.mouse.moveTimer = 0;
         this.syncWorldFromGrid(this.mouse);
 
@@ -623,6 +628,8 @@ class MousePacmanGame {
             }
         }
 
+        mouse.prevX = mouse.x;
+        mouse.prevY = mouse.y;
         if (mouse.moveTimer >= mouse.moveDelay) {
             mouse.moveTimer = mouse.moveDelay;
             this.glide(mouse);
@@ -680,6 +687,8 @@ class MousePacmanGame {
                     const pos = starts[index] || { x: 14, y: 11 };
                     cat.x = pos.x;
                     cat.y = pos.y;
+                    cat.prevX = pos.x;
+                    cat.prevY = pos.y;
                     cat.state = 'scatter';
                     cat.scatterTimer = this.getDifficulty().introScatterMs;
                     cat.respawnTimer = null;
@@ -694,16 +703,23 @@ class MousePacmanGame {
                 const diff = this.getDifficulty();
                 cat.scatterTimer = (cat.scatterTimer || 0) - deltaTime;
                 if (cat.scatterTimer <= 0) {
+                    // Turning around is how a hunt starts, and how a breather starts
+                    cat.direction = (cat.direction + 2) % 4;
                     if (cat.state === 'scatter') {
                         cat.state = 'chase';
-                        cat.scatterTimer = diff.chaseMs + index * 400;
+                        cat.scatterTimer = diff.chaseMs + index * 300;
                     } else {
                         cat.state = 'scatter';
-                        cat.scatterTimer = diff.scatterMs + index * 300;
+                        cat.scatterTimer = diff.scatterMs + index * 200;
                     }
                 }
             }
 
+            const diff = this.getDifficulty();
+            cat.moveDelay = cat.state === 'frightened' ? diff.frightenedDelay : diff.catDelay + index * 8;
+
+            cat.prevX = cat.x;
+            cat.prevY = cat.y;
             cat.moveTimer += deltaTime;
             if (cat.moveTimer >= cat.moveDelay) {
                 cat.moveTimer = cat.moveDelay;
@@ -807,8 +823,69 @@ class MousePacmanGame {
             if (cat && cat.state !== 'eaten') {
                 cat.state = 'frightened';
                 cat.direction = (cat.direction + 2) % 4;
+                cat.moveDelay = this.getDifficulty().frightenedDelay;
             }
         });
+    }
+
+    wrapCol(x) {
+        if (x < 0) return this.mazeCols - 1;
+        if (x >= this.mazeCols) return 0;
+        return x;
+    }
+
+    /** Nearest open cell to a point, so a target inside a wall still has a route. */
+    nearestOpen(x, y) {
+        const sx = Math.max(0, Math.min(this.mazeCols - 1, Math.round(x)));
+        const sy = Math.max(0, Math.min(this.mazeRows - 1, Math.round(y)));
+        if (this.isValidCell(sx, sy)) return { x: sx, y: sy };
+        let best = { x: this.mouse.x, y: this.mouse.y };
+        let bestDist = Infinity;
+        for (let row = 0; row < this.mazeRows; row++) {
+            for (let col = 0; col < this.mazeCols; col++) {
+                if (!this.isValidCell(col, row)) continue;
+                const dist = Math.abs(col - sx) + Math.abs(row - sy);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = { x: col, y: row };
+                }
+            }
+        }
+        return best;
+    }
+
+    /** Steps through the corridors from one cell to another, counting the tunnel. */
+    pathLength(sx, sy, tx, ty) {
+        const goal = this.nearestOpen(tx, ty);
+        if (sx === goal.x && sy === goal.y) return 0;
+        const seen = new Uint8Array(this.mazeCols * this.mazeRows);
+        const queue = [sx, sy, 0];
+        seen[sy * this.mazeCols + sx] = 1;
+        for (let i = 0; i < queue.length; i += 3) {
+            const x = queue[i];
+            const y = queue[i + 1];
+            const dist = queue[i + 2];
+            for (let dir = 0; dir < 4; dir++) {
+                let nx = x + (dir === 0 ? 1 : dir === 2 ? -1 : 0);
+                const ny = y + (dir === 1 ? 1 : dir === 3 ? -1 : 0);
+                if (y === this.tunnelRow && (nx < 0 || nx >= this.mazeCols)) nx = this.wrapCol(nx);
+                if (!this.isValidCell(nx, ny)) continue;
+                nx = this.wrapCol(nx);
+                const key = ny * this.mazeCols + nx;
+                if (seen[key]) continue;
+                if (nx === goal.x && ny === goal.y) return dist + 1;
+                seen[key] = 1;
+                queue.push(nx, ny, dist + 1);
+            }
+        }
+        return 999;
+    }
+
+    stepFrom(x, y, dir) {
+        let nx = x + (dir === 0 ? 1 : dir === 2 ? -1 : 0);
+        let ny = y + (dir === 1 ? 1 : dir === 3 ? -1 : 0);
+        if (y === this.tunnelRow && (nx < 0 || nx >= this.mazeCols)) nx = this.wrapCol(nx);
+        return { x: this.wrapCol(nx), y: ny };
     }
 
     getCatTarget(cat, index) {
@@ -819,7 +896,7 @@ class MousePacmanGame {
         ];
 
         if (cat.state === 'scatter') {
-            return scatterCorners[index % scatterCorners.length];
+            return this.nearestOpen(scatterCorners[index % scatterCorners.length].x, scatterCorners[index % scatterCorners.length].y);
         }
 
         const mx = this.mouse.x;
@@ -827,20 +904,13 @@ class MousePacmanGame {
         const dv = this.dirVector(this.mouse.direction);
 
         if (cat.personality === 'flank') {
-            // Aim a few tiles ahead of the mouse
-            return {
-                x: mx + dv.x * 4,
-                y: my + dv.z * 4
-            };
+            // Cut off the way the mouse is heading
+            return this.nearestOpen(mx + dv.x * 4, my + dv.z * 4);
         }
-        if (cat.personality === 'roam') {
-            // Loose pull toward mouse with noise — feels like patrolling
-            return {
-                x: mx + (Math.random() < 0.5 ? -5 : 5),
-                y: my + (Math.random() < 0.5 ? -3 : 3)
-            };
+        if (cat.personality === 'cut') {
+            // Come in from behind, so the mouse can't just run one way
+            return this.nearestOpen(mx - dv.x * 3, my - dv.z * 3);
         }
-        // chase personality: direct
         return { x: mx, y: my };
     }
 
@@ -862,30 +932,15 @@ class MousePacmanGame {
             return;
         }
 
-        // Roamers often pick randomly so they don't dogpile
-        const bonus = this.getDifficulty().wanderBonus || 0;
-        const wanderChance = (cat.personality === 'roam' ? 0.55
-            : cat.personality === 'flank' ? 0.28
-            : 0.18) + bonus;
-        if (Math.random() < wanderChance) {
-            cat.direction = possibleDirs[Math.floor(Math.random() * possibleDirs.length)];
-            return;
-        }
-
         const target = this.getCatTarget(cat, index);
-        let bestDir = possibleDirs[0];
+        let bestDir = cat.direction;
         let bestDist = Infinity;
         possibleDirs.forEach((dir) => {
-            let tx = cat.x;
-            let ty = cat.y;
-            if (dir === 0) tx++;
-            else if (dir === 1) ty++;
-            else if (dir === 2) tx--;
-            else if (dir === 3) ty--;
-            const dist = Math.abs(tx - target.x) + Math.abs(ty - target.y);
-            const prefer = dir === cat.direction ? dist * 0.82 : dist;
-            if (prefer < bestDist) {
-                bestDist = prefer;
+            const next = this.stepFrom(cat.x, cat.y, dir);
+            const dist = this.pathLength(next.x, next.y, target.x, target.y);
+            // Same distance: keep going, so the hunt doesn't jitter at junctions
+            if (dist < bestDist || (dist === bestDist && dir === cat.direction)) {
+                bestDist = dist;
                 bestDir = dir;
             }
         });
@@ -894,46 +949,56 @@ class MousePacmanGame {
 
     chooseFleeDirection(cat) {
         const possibleDirs = [];
+        const reverse = (cat.direction + 2) % 4;
         for (let dir = 0; dir < 4; dir++) {
+            if (dir === reverse) continue;
             if (this.canMoveInDirection(cat.x, cat.y, dir)) possibleDirs.push(dir);
+        }
+        if (possibleDirs.length === 0) {
+            for (let dir = 0; dir < 4; dir++) {
+                if (this.canMoveInDirection(cat.x, cat.y, dir)) possibleDirs.push(dir);
+            }
         }
         if (possibleDirs.length === 0) return;
 
         let bestDir = possibleDirs[0];
         let bestDist = -1;
         possibleDirs.forEach((dir) => {
-            let tx = cat.x;
-            let ty = cat.y;
-            if (dir === 0) tx++;
-            else if (dir === 1) ty++;
-            else if (dir === 2) tx--;
-            else if (dir === 3) ty--;
-            const dist = Math.abs(tx - this.mouse.x) + Math.abs(ty - this.mouse.y);
+            const next = this.stepFrom(cat.x, cat.y, dir);
+            const dist = this.pathLength(next.x, next.y, this.mouse.x, this.mouse.y);
             if (dist > bestDist) {
                 bestDist = dist;
                 bestDir = dir;
             }
         });
-        // Occasional random flee so power mode isn't trivial
-        cat.direction = Math.random() < 0.25
+        // A little hesitation so a powered-up mouse still has to aim
+        cat.direction = Math.random() < 0.18
             ? possibleDirs[Math.floor(Math.random() * possibleDirs.length)]
             : bestDir;
+    }
+
+    touchesMouse(cat) {
+        if (cat.x === this.mouse.x && cat.y === this.mouse.y) return true;
+        // They swapped cells in the same moment, which used to let them pass through
+        return cat.x === this.mouse.prevX && cat.y === this.mouse.prevY
+            && this.mouse.x === cat.prevX && this.mouse.y === cat.prevY
+            && (cat.prevX !== cat.x || cat.prevY !== cat.y)
+            && (this.mouse.prevX !== this.mouse.x || this.mouse.prevY !== this.mouse.y);
     }
 
     checkCollisions() {
         if (!this.mouse || !this.cats) return;
         this.cats.forEach((cat) => {
             if (!cat || cat.state === 'eaten' || this.gameState !== 'playing') return;
-            if (cat.x === this.mouse.x && cat.y === this.mouse.y) {
-                if (cat.state === 'frightened') {
-                    cat.state = 'eaten';
-                    this.catsEatenThisPower = (this.catsEatenThisPower || 0) + 1;
-                    this.score += 200 * Math.pow(2, this.catsEatenThisPower - 1);
-                    this.view?.catBeaten(cat);
-                    if (typeof audioManager !== 'undefined') audioManager.playGameSfx('mouse-pacman', 'chomp');
-                } else {
-                    this.loseLife();
-                }
+            if (!this.touchesMouse(cat)) return;
+            if (cat.state === 'frightened') {
+                cat.state = 'eaten';
+                this.catsEatenThisPower = (this.catsEatenThisPower || 0) + 1;
+                this.score += 200 * Math.pow(2, this.catsEatenThisPower - 1);
+                this.view?.catBeaten(cat);
+                if (typeof audioManager !== 'undefined') audioManager.playGameSfx('mouse-pacman', 'chomp');
+            } else if (this.gameState === 'playing') {
+                this.loseLife();
             }
         });
     }
@@ -957,6 +1022,8 @@ class MousePacmanGame {
         this.mouse.y = this.mouseStartPos.y;
         this.mouse.direction = 3;
         this.mouse.nextDirection = 3;
+        this.mouse.prevX = this.mouse.x;
+        this.mouse.prevY = this.mouse.y;
         this.mouse.moveTimer = 0;
         this.syncWorldFromGrid(this.mouse);
         this.initializeCats();
@@ -975,6 +1042,8 @@ class MousePacmanGame {
         this.mouse.y = this.mouseStartPos.y;
         this.mouse.direction = 3;
         this.mouse.nextDirection = 3;
+        this.mouse.prevX = this.mouse.x;
+        this.mouse.prevY = this.mouse.y;
         this.mouse.moveTimer = 0;
         const diff = this.getDifficulty();
         this.mouse.moveDelay = diff.mouseDelay;
