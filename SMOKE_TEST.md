@@ -31,16 +31,15 @@ Run `npm run dev` and open http://localhost:8000 before testing.
 ## Games
 
 1. Neon Shards (breakout) — paddle moves, ball breaks bricks; fire, ice, magnet and multi-ball change the ball; every level waits for Space; losing a life shows one message
-2. Containment Grid (jezzball) — mouse draws lines, balls bounce
-3. Hyper Runners (micro-racing) — car steers and accelerates
-4. Rivet Rage (rivet-rage) — move, auto-fire, view scrolls across each sector, sectors look different, picture level-up cards, amber outline when hidden behind scenery
-5. Tetra Stack (tetris) — pieces fall and lock
-6. Mousetrap (mouse-pacman) — 3D third-person maze + mini-map; navigation works
-7. Mini Golf (minigolf) — drag to aim and shoot; ball never rests over the cup; water costs a stroke and returns the ball (`node scripts/validate-minigolf.js`)
-8. Star Siege — shots reach the top; ships loop out and dive past the bunkers
-   Circuit Breaker — click tiles, pull the lever; current flows when closed, fire and a blown fuse when not (`node scripts/validate-circuit-levels.js`)
+2. Containment Grid (jezzball) — click fires a wall both ways, right-click turns it, a ball hitting an unfinished wall costs a life, 75% clears the reactor, the next one waits for Space, P pauses and resumes
+3. Rivet Rage (rivet-rage) — move, auto-fire, view scrolls across each sector, sectors look different, picture level-up cards, amber outline when hidden behind scenery
+4. Tetra Stack (tetris) — pieces fall and lock, full rows burst, the world changes every two levels, P pauses and resumes
+5. Mousetrap (mouse-pacman) — mouse stays visible behind walls, map matches the maze, four rooms in turn, each new room waits for Space
+6. Mini Golf (minigolf) — drag to aim and shoot; ball never rests over the cup; water costs a stroke and returns the ball (`node scripts/validate-minigolf.js`)
+7. Star Siege — shots reach the top; ships loop out and dive past the bunkers
+8. Circuit Breaker — click tiles, pull the lever; current flows when closed, fire and a blown fuse when not (`node scripts/validate-circuit-levels.js`)
 9. Tidehold — 1-3 choose a tower card, click a brass ring to build, click a tower for upgrade cards, Space calls the next wave, three maps in sequence
-10. Marble Noble — 3D marbles; choose the opening well, click jump, undo, three boards, solve or get stuck
+10. Marble Noble — pick a board from its picture, lift one marble, tap to jump, captured marbles roll into the groove, undo brings them back, solve or get stuck
 
 ## Mobile (optional)
 

@@ -71,6 +71,8 @@ function setupArcadeFloor() {
         }
 
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) return;
+        // While someone reads the guide below the room, the arrows scroll the page as usual.
+        if (document.getElementById('about')?.getBoundingClientRect().top < innerHeight / 2) return;
         e.preventDefault();
 
         if (!document.activeElement?.closest('.game-tile')) {

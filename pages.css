@@ -1,0 +1,224 @@
+/* The homepage guide below the arcade room, and the pages in /games. */
+
+.page,
+.arcade-guide {
+    --ui-font: 'Archivo', system-ui, sans-serif;
+    --bg: #0b0b0d;
+    --surface: #17171b;
+    --line: #2c2c33;
+    --text: #f4f4f5;
+    --text-dim: #b0b0ba;
+    font: 400 17px/1.6 var(--ui-font);
+    color: var(--text);
+}
+
+.page,
+.page * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+.page { background: var(--bg); }
+
+.page a,
+.arcade-guide a { color: inherit; text-underline-offset: 3px; }
+
+.page a:focus-visible,
+.arcade-guide a:focus-visible,
+.lobby-more:focus-visible {
+    outline: 3px solid var(--text);
+    outline-offset: 3px;
+}
+
+.page img,
+.arcade-guide img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+}
+
+.page h1,
+.page h2,
+.arcade-guide h2 {
+    font-weight: 800;
+    font-stretch: 125%;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.page h2,
+.arcade-guide h2 { font-size: 26px; }
+
+.page h3,
+.arcade-guide h3 { font-size: 18px; font-weight: 700; line-height: 1.35; }
+
+.lead { font-size: 19px; }
+.game-kind { font-size: 15px; color: var(--text-dim); }
+.note { font-size: 15px; color: var(--text-dim); }
+
+.faq-item p { margin-top: 4px; color: var(--text-dim); }
+
+/* ---------- game pages ---------- */
+
+.page-header,
+.page-main,
+.page-footer {
+    width: min(100% - 40px, 860px);
+    margin: 0 auto;
+}
+
+.page-header { padding: 22px 0; }
+
+.page-header a {
+    font-size: 18px;
+    font-weight: 800;
+    font-stretch: 125%;
+    text-decoration: none;
+}
+
+.page-main > section + section { margin-top: 56px; }
+
+.page h1 { font-size: clamp(36px, 7vw, 56px); }
+.page h2 { margin-bottom: 14px; }
+.page p,
+.page li { max-width: 66ch; }
+
+.game-intro {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 40px;
+    align-items: center;
+    padding-top: 12px;
+}
+
+.page .game-kind { margin: 8px 0 18px; }
+
+.play-link {
+    display: inline-block;
+    margin: 24px 0 12px;
+    padding: 14px 26px;
+    border-radius: 6px;
+    background: var(--accent, #f4f4f5);
+    color: #0b0b0d !important;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.play-link:hover { background: #fff; }
+
+.page section > ul:not(.more-games) { margin: 14px 0 0 20px; }
+.page li::marker { color: var(--accent); }
+
+.page table { width: 100%; border-collapse: collapse; }
+
+.page th,
+.page td {
+    padding: 11px 16px 11px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.page th { font-size: 15px; font-weight: 500; color: var(--text-dim); }
+.page td:first-child { width: 48%; font-weight: 600; }
+
+.page .faq-item + .faq-item { margin-top: 20px; }
+
+.more-games {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    align-items: end;
+    list-style: none;
+}
+
+.more-games a { text-decoration: none; font-weight: 700; }
+.more-games a:hover span { text-decoration: underline; }
+.more-games span { display: block; margin-top: 8px; line-height: 1.3; }
+
+.page-footer {
+    display: grid;
+    gap: 8px;
+    margin-top: 64px;
+    padding: 24px 0 40px;
+    border-top: 1px solid var(--line);
+    font-size: 15px;
+    color: var(--text-dim);
+}
+
+/* ---------- homepage guide ---------- */
+
+.in-game .arcade-guide { display: none; }
+
+.arcade-guide {
+    width: min(100% - 48px, 1080px);
+    margin: 0 auto;
+    padding: 72px 0 64px;
+}
+
+.arcade-guide .lead { max-width: 66ch; margin-top: 14px; }
+.arcade-guide h2:not(:first-child) { margin-top: 64px; }
+.arcade-guide .note { margin-top: 48px; }
+
+.guide-games {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px 40px;
+    margin-top: 40px;
+    list-style: none;
+}
+
+.guide-games li {
+    display: grid;
+    grid-template-columns: 104px 1fr;
+    gap: 18px;
+    align-items: start;
+}
+
+.guide-games h3 a { text-decoration: none; }
+.guide-games h3 a:hover { text-decoration: underline; }
+.guide-games .game-kind { margin-bottom: 6px; }
+.guide-games p:last-child { font-size: 16px; line-height: 1.5; }
+
+.guide-faq {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px 40px;
+    margin-top: 20px;
+}
+
+/* Link from the arcade room down to the guide */
+.lobby-more {
+    align-self: center;
+    margin-top: 20px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font: 600 14px/1.3 'Archivo', system-ui, sans-serif;
+    color: #f4f4f5;
+    text-underline-offset: 3px;
+}
+
+@media (min-width: 701px) {
+    .room-on .lobby-more {
+        position: absolute;
+        z-index: 1;
+        bottom: 14px;
+        left: 50%;
+        margin: 0;
+        background: rgba(8, 6, 15, 0.8);
+        transform: translateX(-50%);
+    }
+}
+
+@media (max-width: 700px) {
+    .game-intro { grid-template-columns: 1fr; gap: 24px; }
+    .game-cover { width: 60vw; }
+    .more-games { grid-template-columns: 1fr 1fr; }
+
+    .arcade-guide { width: calc(100% - 28px); padding-top: 48px; }
+    .guide-games,
+    .guide-faq { grid-template-columns: 1fr; }
+}

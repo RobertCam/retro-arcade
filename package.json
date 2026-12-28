@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "npx serve . -p 8000",
-    "start": "npm run dev"
+    "start": "npm run dev",
+    "build:seo": "node scripts/build-seo.js"
   }
 }

@@ -116,7 +116,17 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('skip-score').addEventListener('click', () => highScoreManager.skipScore());
 
     setupInitialsInput();
+    openLinkedGame();
 });
+
+/** The pages in /games link here as /?play=<game>. */
+function openLinkedGame() {
+    const game = new URLSearchParams(location.search).get('play');
+    if (![...document.querySelectorAll('.game-tile')].some((tile) => tile.dataset.game === game)) return;
+    history.replaceState(null, '', '/');
+    showGameLoading(game);
+    window.__threeReadyPromise.then(() => openGame(game));
+}
 
 function audioIcon(kind, off) {
     const shape = kind === 'music'
@@ -337,7 +347,7 @@ function getGameTitle(gameName) {
 function getGameControls(gameName) {
     const controls = {
         'breakout': '← →: Move paddle | Space: Launch | P: Pause',
-        'jezzball': 'Mouse: Draw lines | Control: Change line direction | Space: Start | R: Reset',
+        'jezzball': 'Click: Fire a wall | Right-click or Control: Turn the wall | Space: Start | P: Pause | R: Restart',
         'rivet-rage': 'Arrows/WASD: Move | Auto-aim fire | 1-3: Level-up pick | Space: Pause | R: Reset',
         'tetris': 'Arrow Keys: Move/Rotate | Down: Soft Drop | Space: Hard Drop | X: Rotate | P: Pause | R: Reset',
         'mouse-pacman': '← → / A D: Turn | ↓ / S: Reverse | ↑ hold lane | Space: Start/Pause | P: Pause | R: Reset',

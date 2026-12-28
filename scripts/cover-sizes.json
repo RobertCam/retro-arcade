@@ -1,0 +1,42 @@
+{
+  "neon-shards": [
+    1024,
+    1536
+  ],
+  "rivet-rage": [
+    1024,
+    1536
+  ],
+  "tetra-stack": [
+    1024,
+    1536
+  ],
+  "mousetrap": [
+    1024,
+    1536
+  ],
+  "mini-golf": [
+    1024,
+    1536
+  ],
+  "marble-noble": [
+    1024,
+    1536
+  ],
+  "star-siege": [
+    1536,
+    1024
+  ],
+  "circuit-breaker": [
+    1536,
+    1024
+  ],
+  "containment-grid": [
+    1024,
+    1024
+  ],
+  "tidehold": [
+    864,
+    1152
+  ]
+}

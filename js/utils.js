@@ -88,6 +88,8 @@ class HighScoreManager {
     }
     
     checkHighScore(game, score) {
+        // An empty run is never a high score (Mini Golf, where low wins, checks its own)
+        if (!(score > 0)) return false;
         if (!this.scores[game]) {
             this.scores[game] = [];
         }

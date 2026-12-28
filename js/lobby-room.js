@@ -52,6 +52,7 @@ class ArcadeRoom {
         this.roomLights = [];
         this.maxRatio = 1.75;
         this.slowTime = this.slowFrames = 0;
+        this.homeZ = 4; // until the first resize; the lobby is hidden when a link opens a game directly
 
         this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
         this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -89,7 +90,8 @@ class ArcadeRoom {
             requestAnimationFrame(loop);
             const dt = Math.min(0.05, (now - this.last) / 1000);
             this.last = now;
-            if (!isInGameView() && this.width) this.update(dt);
+            const onScreen = this.host.getBoundingClientRect().bottom > 0;
+            if (!isInGameView() && this.width && onScreen) this.update(dt);
         };
         requestAnimationFrame(loop);
     }

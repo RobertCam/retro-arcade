@@ -1,4 +1,4 @@
-// Mousetrap — 3D third-person maze chase (Three.js) with classic Pac-Man mini-map
+// Mousetrap — third-person maze chase. Rules and input; drawing is in mouse-view.js
 class MousePacmanGame {
     constructor(canvas) {
         this.canvas = canvas;
@@ -19,7 +19,6 @@ class MousePacmanGame {
         this.mazeCols = 28;
         this.mazeRows = 31;
         this.cellSize = 1.85;
-        this.wallHeight = 2.2;
 
         this.maze = [];
         this.tunnelRow = 14;
@@ -60,24 +59,9 @@ class MousePacmanGame {
 
         this.keys = {};
         this.graphics = null;
-        this.world = null;
-        this.mazeGroup = null;
-        this.cheeseGroup = null;
-        this.cheeseMeshes = new Map();
-        this.mouseMesh = null;
-        this.catMeshes = [];
-        this.floorMesh = null;
-        this.overlayEl = null;
-        this.stageEl = null;
-        this.minimapCanvas = null;
-        this.minimapCtx = null;
+        this.view = null;
         this.tickerCallback = null;
         this.animationFrameId = null;
-        this.floorGroup = null;
-        this._camPos = null;
-        this._camLook = null;
-        this._camTargetPos = null;
-        this._camTargetLook = null;
 
         this.initializeMaze();
         this.initializeCats();
@@ -128,32 +112,7 @@ class MousePacmanGame {
     }
 
     async finishGraphicsInit() {
-        const T = window.THREE;
-        this._camPos = new T.Vector3();
-        this._camLook = new T.Vector3();
-        this._camTargetPos = new T.Vector3();
-        this._camTargetLook = new T.Vector3();
-
-        // Extra warm fill so corridors read clearly behind the mouse
-        const fill = new T.PointLight(0x88aaff, 0.55, 140);
-        fill.position.set(0, 18, 0);
-        this.graphics.scene.add(fill);
-        const warm = new T.PointLight(0xffaa66, 0.4, 100);
-        warm.position.set(12, 10, 20);
-        this.graphics.scene.add(warm);
-
-        this.world = new T.Group();
-        this.world.name = 'mousetrap-world';
-        this.graphics.scene.add(this.world);
-
-        this.buildFloor();
-        this.buildMazeMeshes();
-        this.buildCheeseMeshes();
-        this.buildMouseMesh();
-        this.buildCatMeshes();
-        this.createHudOverlays();
-        this.snapCamera(true);
-
+        this.view = new MouseView(this);
         this.startGameLoop();
         this.markReady();
     }
@@ -419,7 +378,24 @@ class MousePacmanGame {
         const w = this.cellToWorld(entity.x, entity.y);
         entity.worldX = w.x;
         entity.worldZ = w.z;
+        entity.fromX = w.x;
+        entity.fromZ = w.z;
         entity.facing = this.dirToYaw(entity.direction);
+    }
+
+    /** Glide at a steady pace from where the last step began to the current cell. */
+    glide(entity) {
+        const target = this.cellToWorld(entity.x, entity.y);
+        // Through the tunnel: appear at the far side
+        if (Math.abs(target.x - entity.fromX) > this.cellSize * 3) entity.fromX = target.x;
+        const k = Math.min(1, entity.moveTimer / entity.moveDelay);
+        entity.worldX = entity.fromX + (target.x - entity.fromX) * k;
+        entity.worldZ = entity.fromZ + (target.z - entity.fromZ) * k;
+    }
+
+    beginStep(entity) {
+        entity.fromX = entity.worldX;
+        entity.fromZ = entity.worldZ;
     }
 
     dirToYaw(dir) {
@@ -435,395 +411,6 @@ class MousePacmanGame {
         if (dir === 1) return { x: 0, z: 1 };
         if (dir === 2) return { x: -1, z: 0 };
         return { x: 0, z: -1 };
-    }
-
-    // --- 3D mesh builders --------------------------------------------------
-
-    buildFloor() {
-        const T = window.THREE;
-        if (this.floorGroup) {
-            this.world.remove(this.floorGroup);
-            this.floorGroup.traverse((obj) => {
-                if (obj.geometry) obj.geometry.dispose();
-                if (obj.material) {
-                    if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-                    else obj.material.dispose();
-                }
-            });
-        }
-
-        this.floorGroup = new T.Group();
-        const w = this.mazeCols * this.cellSize;
-        const d = this.mazeRows * this.cellSize;
-        const geo = new T.PlaneGeometry(w + 4, d + 4);
-        const mat = new T.MeshStandardMaterial({
-            color: 0x1a1520,
-            roughness: 0.92,
-            metalness: 0.05
-        });
-        const floor = new T.Mesh(geo, mat);
-        floor.rotation.x = -Math.PI / 2;
-        floor.position.y = 0;
-        this.floorGroup.add(floor);
-        this.floorMesh = floor;
-
-        const tileGeo = new T.PlaneGeometry(this.cellSize * 0.96, this.cellSize * 0.96);
-        const tileMat = new T.MeshStandardMaterial({
-            color: 0x2a2435,
-            roughness: 0.85,
-            metalness: 0.08
-        });
-        for (let row = 0; row < this.mazeRows; row++) {
-            for (let col = 0; col < this.mazeCols; col++) {
-                if (this.maze[row][col] === 1) continue;
-                const tile = new T.Mesh(tileGeo, tileMat);
-                tile.rotation.x = -Math.PI / 2;
-                const pos = this.cellToWorld(col, row);
-                tile.position.set(pos.x, 0.02, pos.z);
-                this.floorGroup.add(tile);
-            }
-        }
-        this.world.add(this.floorGroup);
-    }
-
-    buildMazeMeshes() {
-        const T = window.THREE;
-        if (this.mazeGroup) {
-            this.world.remove(this.mazeGroup);
-            this.mazeGroup.traverse((obj) => {
-                if (obj.geometry) obj.geometry.dispose();
-                if (obj.material) {
-                    if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-                    else obj.material.dispose();
-                }
-            });
-        }
-
-        this.mazeGroup = new T.Group();
-        const wallMat = new T.MeshStandardMaterial({
-            color: 0x8b5a2b,
-            roughness: 0.75,
-            metalness: 0.12
-        });
-        const trimMat = new T.MeshStandardMaterial({
-            color: 0x3d2914,
-            roughness: 0.7,
-            metalness: 0.05
-        });
-        const cs = this.cellSize;
-        const geo = new T.BoxGeometry(cs * 0.95, this.wallHeight, cs * 0.95);
-        const trimGeo = new T.BoxGeometry(cs * 0.98, 0.12, cs * 0.98);
-
-        for (let row = 0; row < this.mazeRows; row++) {
-            for (let col = 0; col < this.mazeCols; col++) {
-                if (this.maze[row][col] !== 1) continue;
-                const pos = this.cellToWorld(col, row);
-                const wall = new T.Mesh(geo, wallMat);
-                wall.position.set(pos.x, this.wallHeight / 2, pos.z);
-                this.mazeGroup.add(wall);
-
-                const trim = new T.Mesh(trimGeo, trimMat);
-                trim.position.set(pos.x, this.wallHeight + 0.02, pos.z);
-                this.mazeGroup.add(trim);
-            }
-        }
-        this.world.add(this.mazeGroup);
-    }
-
-    buildCheeseMeshes() {
-        const T = window.THREE;
-        if (this.cheeseGroup) {
-            this.world.remove(this.cheeseGroup);
-            this.cheeseMeshes.forEach((mesh) => {
-                if (mesh.geometry) mesh.geometry.dispose();
-                if (mesh.material) mesh.material.dispose();
-            });
-            this.cheeseMeshes.clear();
-        }
-
-        this.cheeseGroup = new T.Group();
-        const dotGeo = new T.SphereGeometry(0.18, 10, 8);
-        const powerGeo = new T.SphereGeometry(0.38, 12, 10);
-        const cheeseMat = new T.MeshStandardMaterial({
-            color: 0xffdd44,
-            emissive: 0xaa8800,
-            emissiveIntensity: 0.45,
-            roughness: 0.4
-        });
-        const powerMat = new T.MeshStandardMaterial({
-            color: 0xffee88,
-            emissive: 0xffcc00,
-            emissiveIntensity: 0.8,
-            roughness: 0.35
-        });
-
-        for (let row = 0; row < this.mazeRows; row++) {
-            for (let col = 0; col < this.mazeCols; col++) {
-                const cell = this.maze[row][col];
-                if (cell !== 2 && cell !== 3) continue;
-                const mesh = new T.Mesh(
-                    cell === 3 ? powerGeo : dotGeo,
-                    cell === 3 ? powerMat.clone() : cheeseMat
-                );
-                const pos = this.cellToWorld(col, row);
-                mesh.position.set(pos.x, cell === 3 ? 0.55 : 0.35, pos.z);
-                mesh.userData = { col, row, isPower: cell === 3 };
-                this.cheeseGroup.add(mesh);
-                this.cheeseMeshes.set(`${col},${row}`, mesh);
-            }
-        }
-        this.world.add(this.cheeseGroup);
-    }
-
-    buildMouseMesh() {
-        const T = window.THREE;
-        if (this.mouseMesh) {
-            this.world.remove(this.mouseMesh);
-        }
-
-        const root = new T.Group();
-        const bodyMat = new T.MeshStandardMaterial({ color: 0xb0b0b0, roughness: 0.55 });
-        const darkMat = new T.MeshStandardMaterial({ color: 0x707070, roughness: 0.6 });
-        const pinkMat = new T.MeshStandardMaterial({ color: 0xff9ab5, roughness: 0.5 });
-
-        const body = new T.Mesh(new T.SphereGeometry(0.45, 16, 12), bodyMat);
-        body.scale.set(1.15, 0.85, 1.35);
-        body.position.y = 0.45;
-        root.add(body);
-
-        const head = new T.Mesh(new T.SphereGeometry(0.32, 14, 12), bodyMat);
-        head.position.set(0, 0.55, 0.42);
-        root.add(head);
-
-        const earL = new T.Mesh(new T.SphereGeometry(0.16, 10, 8), darkMat);
-        earL.position.set(-0.22, 0.82, 0.35);
-        root.add(earL);
-        const earR = earL.clone();
-        earR.position.x = 0.22;
-        root.add(earR);
-
-        const earInnerL = new T.Mesh(new T.SphereGeometry(0.08, 8, 6), pinkMat);
-        earInnerL.position.set(-0.22, 0.82, 0.42);
-        root.add(earInnerL);
-        const earInnerR = earInnerL.clone();
-        earInnerR.position.x = 0.22;
-        root.add(earInnerR);
-
-        const nose = new T.Mesh(new T.SphereGeometry(0.07, 8, 6), pinkMat);
-        nose.position.set(0, 0.5, 0.72);
-        root.add(nose);
-
-        const eyeMat = new T.MeshStandardMaterial({ color: 0x111111 });
-        const eyeL = new T.Mesh(new T.SphereGeometry(0.06, 8, 6), eyeMat);
-        eyeL.position.set(-0.12, 0.62, 0.62);
-        root.add(eyeL);
-        const eyeR = eyeL.clone();
-        eyeR.position.x = 0.12;
-        root.add(eyeR);
-
-        const tail = new T.Mesh(
-            new T.CylinderGeometry(0.05, 0.03, 0.9, 6),
-            darkMat
-        );
-        tail.rotation.x = Math.PI / 2.4;
-        tail.position.set(0, 0.4, -0.7);
-        root.add(tail);
-
-        this.mouseMesh = root;
-        this.world.add(root);
-        this.updateMouseMesh(1);
-    }
-
-    buildCatMeshes() {
-        const T = window.THREE;
-        this.catMeshes.forEach((mesh) => {
-            if (mesh.parent) mesh.parent.remove(mesh);
-        });
-        this.catMeshes = [];
-
-        this.cats.forEach((cat) => {
-            const root = new T.Group();
-            const color = parseInt(cat.color.replace('#', ''), 16);
-            const fur = new T.MeshStandardMaterial({ color, roughness: 0.55 });
-            const dark = new T.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 });
-            const pink = new T.MeshStandardMaterial({ color: 0xffb6c1, roughness: 0.5 });
-
-            const body = new T.Mesh(new T.SphereGeometry(0.48, 14, 12), fur);
-            body.scale.set(1.1, 0.85, 1.4);
-            body.position.y = 0.5;
-            root.add(body);
-
-            const head = new T.Mesh(new T.SphereGeometry(0.34, 12, 10), fur);
-            head.position.set(0, 0.7, 0.45);
-            root.add(head);
-
-            const earGeo = new T.ConeGeometry(0.12, 0.28, 6);
-            const earL = new T.Mesh(earGeo, fur);
-            earL.position.set(-0.18, 1.05, 0.4);
-            root.add(earL);
-            const earR = earL.clone();
-            earR.position.x = 0.18;
-            root.add(earR);
-
-            const eyeL = new T.Mesh(new T.SphereGeometry(0.07, 8, 6), new T.MeshStandardMaterial({ color: 0xffffaa }));
-            eyeL.position.set(-0.12, 0.75, 0.7);
-            root.add(eyeL);
-            const eyeR = eyeL.clone();
-            eyeR.position.x = 0.12;
-            root.add(eyeR);
-
-            const pupilL = new T.Mesh(new T.SphereGeometry(0.03, 6, 6), dark);
-            pupilL.position.set(-0.12, 0.75, 0.76);
-            root.add(pupilL);
-            const pupilR = pupilL.clone();
-            pupilR.position.x = 0.12;
-            root.add(pupilR);
-
-            const nose = new T.Mesh(new T.SphereGeometry(0.05, 6, 6), pink);
-            nose.position.set(0, 0.62, 0.78);
-            root.add(nose);
-
-            const tail = new T.Mesh(new T.CylinderGeometry(0.06, 0.04, 0.85, 6), fur);
-            tail.rotation.z = 0.6;
-            tail.rotation.x = Math.PI / 3;
-            tail.position.set(0.15, 0.7, -0.55);
-            root.add(tail);
-
-            root.userData.baseColor = color;
-            root.userData.fur = fur;
-            this.catMeshes.push(root);
-            this.world.add(root);
-        });
-
-        this.updateCatMeshes(1);
-    }
-
-    // --- HUD / mini-map ----------------------------------------------------
-
-    createHudOverlays() {
-        const wrapper = this.canvas.parentElement;
-        if (!wrapper) return;
-
-        const stage = document.createElement('div');
-        stage.className = 'mousetrap-stage';
-        wrapper.insertBefore(stage, this.canvas);
-        stage.appendChild(this.canvas);
-        this.stageEl = stage;
-
-        const map = document.createElement('canvas');
-        map.id = 'mousetrap-minimap';
-        map.className = 'mousetrap-minimap';
-        map.width = 168;
-        map.height = 186;
-        map.setAttribute('aria-label', 'Maze mini-map');
-        stage.appendChild(map);
-        this.minimapCanvas = map;
-        this.minimapCtx = map.getContext('2d');
-
-        const overlay = document.createElement('div');
-        overlay.className = 'mousetrap-overlay';
-        overlay.innerHTML = `
-            <div class="mousetrap-overlay-card">
-                <div class="mousetrap-overlay-title"></div>
-                <div class="mousetrap-overlay-sub"></div>
-            </div>
-        `;
-        stage.appendChild(overlay);
-        this.overlayEl = overlay;
-        this.updateOverlay();
-    }
-
-    updateOverlay() {
-        if (!this.overlayEl) return;
-        const title = this.overlayEl.querySelector('.mousetrap-overlay-title');
-        const sub = this.overlayEl.querySelector('.mousetrap-overlay-sub');
-        if (!title || !sub) return;
-
-        let show = true;
-        if (this.gameState === 'menu') {
-            title.textContent = 'MOUSETRAP';
-            sub.textContent = '← → turn · ↓ reverse · always run forward';
-        } else if (this.gameState === 'ready') {
-            title.textContent = 'READY!';
-            sub.textContent = 'Watch the mini-map for cats';
-        } else if (this.gameState === 'paused') {
-            title.textContent = 'PAUSED';
-            sub.textContent = 'Press P or SPACE to resume';
-        } else if (this.gameState === 'gameOver') {
-            title.textContent = 'GAME OVER';
-            sub.textContent = `Score ${Utils.formatScore(this.score)} · SPACE to retry`;
-        } else {
-            show = false;
-        }
-        this.overlayEl.classList.toggle('visible', show);
-    }
-
-    drawMinimap() {
-        const ctx = this.minimapCtx;
-        if (!ctx || !this.minimapCanvas) return;
-
-        const w = this.minimapCanvas.width;
-        const h = this.minimapCanvas.height;
-        const pad = 6;
-        const cellW = (w - pad * 2) / this.mazeCols;
-        const cellH = (h - pad * 2) / this.mazeRows;
-
-        ctx.fillStyle = '#000008';
-        ctx.fillRect(0, 0, w, h);
-
-        // Border
-        ctx.strokeStyle = '#2121de';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(1, 1, w - 2, h - 2);
-
-        for (let row = 0; row < this.mazeRows; row++) {
-            for (let col = 0; col < this.mazeCols; col++) {
-                const cell = this.maze[row][col];
-                const x = pad + col * cellW;
-                const y = pad + row * cellH;
-                if (cell === 1) {
-                    ctx.fillStyle = '#2121de';
-                    ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
-                } else if (cell === 2) {
-                    ctx.fillStyle = '#ffb8ae';
-                    ctx.fillRect(x + cellW * 0.35, y + cellH * 0.35, cellW * 0.3, cellH * 0.3);
-                } else if (cell === 3) {
-                    ctx.fillStyle = '#ffb8ae';
-                    ctx.beginPath();
-                    ctx.arc(x + cellW / 2, y + cellH / 2, Math.max(2, cellW * 0.35), 0, Math.PI * 2);
-                    ctx.fill();
-                }
-            }
-        }
-
-        // Cats
-        this.cats.forEach((cat) => {
-            if (!cat || cat.state === 'eaten') return;
-            const x = pad + cat.x * cellW + cellW / 2;
-            const y = pad + cat.y * cellH + cellH / 2;
-            ctx.fillStyle = cat.state === 'frightened' ? '#2121de' : cat.color;
-            ctx.beginPath();
-            ctx.arc(x, y, Math.max(2.5, cellW * 0.45), 0, Math.PI * 2);
-            ctx.fill();
-        });
-
-        // Mouse
-        const mx = pad + this.mouse.x * cellW + cellW / 2;
-        const my = pad + this.mouse.y * cellH + cellH / 2;
-        ctx.fillStyle = '#ffff00';
-        ctx.beginPath();
-        ctx.arc(mx, my, Math.max(2.8, cellW * 0.5), 0, Math.PI * 2);
-        ctx.fill();
-
-        // Direction wedge
-        const dv = this.dirVector(this.mouse.direction);
-        ctx.fillStyle = '#000';
-        ctx.beginPath();
-        ctx.moveTo(mx + dv.x * cellW * 0.35, my + dv.z * cellH * 0.35);
-        ctx.lineTo(mx - dv.z * cellW * 0.25, my + dv.x * cellH * 0.25);
-        ctx.lineTo(mx + dv.z * cellW * 0.25, my - dv.x * cellH * 0.25);
-        ctx.closePath();
-        ctx.fill();
     }
 
     // --- Input / game flow -------------------------------------------------
@@ -843,6 +430,11 @@ class MousePacmanGame {
                 if (this.gameState === 'menu' || this.gameState === 'gameOver') {
                     this.startGame();
                     e.preventDefault();
+                } else if (this.gameState === 'intro') {
+                    this.gameState = 'ready';
+                    this.readyTimer = 0;
+                    this.view?.snap();
+                    e.preventDefault();
                 } else if (this.gameState === 'playing' || this.gameState === 'ready' || this.gameState === 'paused') {
                     this.togglePause();
                     e.preventDefault();
@@ -855,9 +447,7 @@ class MousePacmanGame {
                 e.preventDefault();
             }
 
-            if (e.code === 'KeyR' &&
-                (this.gameState === 'playing' || this.gameState === 'paused' ||
-                    this.gameState === 'gameOver' || this.gameState === 'ready')) {
+            if (e.code === 'KeyR' && this.gameState !== 'menu') {
                 this.resetGame();
                 e.preventDefault();
             }
@@ -938,9 +528,8 @@ class MousePacmanGame {
         this.syncWorldFromGrid(this.mouse);
 
         this.initializeCats();
-        this.rebuildWorldGeometry();
-        this.snapCamera(true);
-        this.updateOverlay();
+        this.view?.build();
+        this.view?.snap();
 
         if (typeof audioManager !== 'undefined') audioManager.playGameSfx('mouse-pacman', 'start');
     }
@@ -955,13 +544,11 @@ class MousePacmanGame {
         } else if (this.gameState === 'paused') {
             this.gameState = 'playing';
         }
-        this.updateOverlay();
     }
 
     gameOver() {
         if (this.isDestroyed) return;
         this.gameState = 'gameOver';
-        this.updateOverlay();
         if (typeof audioManager !== 'undefined') audioManager.playSfx('gameOver');
 
         const activeCanvas = document.getElementById('game-canvas');
@@ -970,16 +557,6 @@ class MousePacmanGame {
                 highScoreManager.requestNameEntry('mouse-pacman', this.score);
             }
         }
-    }
-
-    rebuildWorldGeometry() {
-        if (this.isPreview || !this.world || !window.THREE) return;
-        this.buildFloor();
-        this.buildMazeMeshes();
-        this.buildCheeseMeshes();
-        this.buildCatMeshes();
-        this.updateMouseMesh(1);
-        this.updateCatMeshes(1);
     }
 
     // --- Loop / update -----------------------------------------------------
@@ -996,11 +573,15 @@ class MousePacmanGame {
                 if (this.readyTimer >= this.readyDuration) {
                     this.gameState = 'playing';
                     this.readyTimer = 0;
-                    this.updateOverlay();
-                }
+                            }
             }
 
-            this.draw(deltaTime);
+            if (this.gameState === 'caught') {
+                this.caughtTimer += deltaTime;
+                if (this.caughtTimer >= 1100) this.afterCaught();
+            }
+
+            this.view?.update(deltaTime);
         } catch (err) {
             console.error('Mousetrap loop error:', err);
             if (this.gameState === 'playing') this.gameState = 'ready';
@@ -1043,6 +624,9 @@ class MousePacmanGame {
         }
 
         if (mouse.moveTimer >= mouse.moveDelay) {
+            mouse.moveTimer = mouse.moveDelay;
+            this.glide(mouse);
+            this.beginStep(mouse);
             mouse.moveTimer = 0;
 
             // Prefer buffered turn at the moment of stepping
@@ -1077,10 +661,7 @@ class MousePacmanGame {
             mouse.mouthFrameTime = 0;
         }
 
-        const target = this.cellToWorld(mouse.x, mouse.y);
-        const lerp = Math.min(1, deltaTime / mouse.moveDelay);
-        mouse.worldX += (target.x - mouse.worldX) * Math.max(0.18, lerp);
-        mouse.worldZ += (target.z - mouse.worldZ) * Math.max(0.18, lerp);
+        this.glide(mouse);
         const yawTarget = this.dirToYaw(mouse.direction);
         mouse.facing = this.lerpAngle(mouse.facing, yawTarget, 0.28);
     }
@@ -1125,6 +706,9 @@ class MousePacmanGame {
 
             cat.moveTimer += deltaTime;
             if (cat.moveTimer >= cat.moveDelay) {
+                cat.moveTimer = cat.moveDelay;
+                this.glide(cat);
+                this.beginStep(cat);
                 cat.moveTimer = 0;
                 if (cat.state === 'frightened') this.chooseFleeDirection(cat);
                 else this.chooseCatDirection(cat, index);
@@ -1147,10 +731,7 @@ class MousePacmanGame {
                 }
             }
 
-            const target = this.cellToWorld(cat.x, cat.y);
-            const lerp = Math.min(1, deltaTime / cat.moveDelay);
-            cat.worldX += (target.x - cat.worldX) * Math.max(0.12, lerp);
-            cat.worldZ += (target.z - cat.worldZ) * Math.max(0.12, lerp);
+            this.glide(cat);
             cat.facing = this.lerpAngle(cat.facing, this.dirToYaw(cat.direction), 0.15);
         });
     }
@@ -1206,25 +787,14 @@ class MousePacmanGame {
             this.maze[y][x] = 0;
             this.cheeseCount--;
             this.score += 10;
-            this.removeCheeseMesh(x, y);
+            this.view?.eat(x, y, false);
             if (typeof audioManager !== 'undefined') audioManager.playGameSfx('mouse-pacman', 'chomp');
         } else if (cell === 3) {
             this.maze[y][x] = 0;
             this.powerPelletCount--;
             this.score += 50;
-            this.removeCheeseMesh(x, y);
+            this.view?.eat(x, y, true);
             this.activatePowerMode();
-        }
-    }
-
-    removeCheeseMesh(col, row) {
-        const key = `${col},${row}`;
-        const mesh = this.cheeseMeshes.get(key);
-        if (mesh) {
-            if (mesh.parent) mesh.parent.remove(mesh);
-            if (mesh.geometry) mesh.geometry.dispose();
-            if (mesh.material) mesh.material.dispose();
-            this.cheeseMeshes.delete(key);
         }
     }
 
@@ -1353,12 +923,13 @@ class MousePacmanGame {
     checkCollisions() {
         if (!this.mouse || !this.cats) return;
         this.cats.forEach((cat) => {
-            if (!cat || cat.state === 'eaten') return;
+            if (!cat || cat.state === 'eaten' || this.gameState !== 'playing') return;
             if (cat.x === this.mouse.x && cat.y === this.mouse.y) {
                 if (cat.state === 'frightened') {
                     cat.state = 'eaten';
                     this.catsEatenThisPower = (this.catsEatenThisPower || 0) + 1;
                     this.score += 200 * Math.pow(2, this.catsEatenThisPower - 1);
+                    this.view?.catBeaten(cat);
                     if (typeof audioManager !== 'undefined') audioManager.playGameSfx('mouse-pacman', 'chomp');
                 } else {
                     this.loseLife();
@@ -1369,6 +940,14 @@ class MousePacmanGame {
 
     loseLife() {
         this.lives--;
+        this.gameState = 'caught';
+        this.caughtTimer = 0;
+        this.view?.caught();
+        if (typeof audioManager !== 'undefined') audioManager.playSfx('hit');
+    }
+
+    /** After the tumble: back to the start, or the end of the game. */
+    afterCaught() {
         if (this.lives <= 0) {
             this.gameOver();
             return;
@@ -1381,13 +960,11 @@ class MousePacmanGame {
         this.mouse.moveTimer = 0;
         this.syncWorldFromGrid(this.mouse);
         this.initializeCats();
-        this.buildCatMeshes();
         this.powerModeActive = false;
         this.powerModeTimer = 0;
         this.gameState = 'ready';
         this.readyTimer = 0;
-        this.snapCamera(true);
-        this.updateOverlay();
+        this.view?.snap();
     }
 
     nextLevel() {
@@ -1407,154 +984,12 @@ class MousePacmanGame {
         this.initializeCats();
         this.powerModeActive = false;
         this.powerModeTimer = 0;
-        this.gameState = 'ready';
+        // Show the new room and wait for the player
+        this.gameState = 'intro';
         this.readyTimer = 0;
-        this.rebuildWorldGeometry();
-        this.snapCamera(true);
-        this.updateOverlay();
-    }
-
-    // --- Draw / camera -----------------------------------------------------
-
-    draw(deltaTime) {
-        if (this.isPreview) {
-            this.drawPreview();
-            return;
-        }
-        if (!this.graphics?.isInitialized) return;
-
-        this.updateMouseMesh(deltaTime || 16);
-        this.updateCatMeshes(deltaTime || 16);
-        this.pulsePowerPellets();
-        this.updateCamera(deltaTime || 16);
-        this.drawMinimap();
-        this.updateStatsPanel();
-        this.updateOverlay();
-    }
-
-    updateMouseMesh() {
-        if (!this.mouseMesh) return;
-        this.mouseMesh.position.set(this.mouse.worldX, 0, this.mouse.worldZ);
-        this.mouseMesh.rotation.y = this.mouse.facing;
-        this.mouseMesh.rotation.x = 0;
-        const bob = Math.sin(this.animationTime / 120) * 0.04;
-        this.mouseMesh.position.y = bob;
-    }
-
-    updateCatMeshes() {
-        this.cats.forEach((cat, i) => {
-            const mesh = this.catMeshes[i];
-            if (!mesh || !cat) return;
-            mesh.visible = cat.state !== 'eaten';
-            if (!mesh.visible) return;
-            mesh.position.set(cat.worldX, 0, cat.worldZ);
-            mesh.rotation.y = cat.facing;
-            mesh.position.y = Math.sin(this.animationTime / 140 + i) * 0.03;
-
-            if (mesh.userData.fur) {
-                if (cat.state === 'frightened') {
-                    const flash = Math.floor(this.animationTime / 200) % 2 === 0;
-                    mesh.userData.fur.color.setHex(flash ? 0x2121de : 0xffffff);
-                    mesh.userData.fur.emissive?.setHex?.(flash ? 0x111166 : 0x444444);
-                } else {
-                    mesh.userData.fur.color.setHex(mesh.userData.baseColor);
-                    if (mesh.userData.fur.emissive) mesh.userData.fur.emissive.setHex(0x000000);
-                }
-            }
-        });
-    }
-
-    pulsePowerPellets() {
-        this.cheeseMeshes.forEach((mesh) => {
-            if (!mesh.userData?.isPower) return;
-            const s = 1 + Math.sin(this.animationTime / 180) * 0.2;
-            mesh.scale.setScalar(s);
-            mesh.position.y = 0.55 + Math.sin(this.animationTime / 200) * 0.08;
-        });
-    }
-
-    snapCamera(instant) {
-        if (!this.graphics?.camera || !this._camTargetPos) return;
-        this.computeCameraTargets();
-        if (instant) {
-            this.graphics.camera.position.copy(this._camTargetPos);
-            this.graphics.camera.lookAt(this._camTargetLook);
-            this._camPos.copy(this._camTargetPos);
-            this._camLook.copy(this._camTargetLook);
-        }
-    }
-
-    computeCameraTargets() {
-        const dv = this.dirVector(this.mouse.direction);
-        // Slightly elevated chase cam — reads upcoming turns without feeling floaty
-        const behind = 6.2;
-        const height = 4.1;
-        const lookAhead = 3.0;
-        this._camTargetPos.set(
-            this.mouse.worldX - dv.x * behind,
-            height,
-            this.mouse.worldZ - dv.z * behind
-        );
-        this._camTargetLook.set(
-            this.mouse.worldX + dv.x * lookAhead,
-            0.45,
-            this.mouse.worldZ + dv.z * lookAhead
-        );
-    }
-
-    updateCamera(deltaTime) {
-        if (!this.graphics?.camera) return;
-        this.computeCameraTargets();
-        const t = Math.min(1, (deltaTime || 16) / 180);
-        this._camPos.lerp(this._camTargetPos, t);
-        this._camLook.lerp(this._camTargetLook, t);
-        this.graphics.camera.position.copy(this._camPos);
-        this.graphics.camera.lookAt(this._camLook);
-        this.graphics.camera.near = 0.2;
-        this.graphics.camera.far = 200;
-        this.graphics.camera.fov = 55;
-        this.graphics.camera.updateProjectionMatrix();
-    }
-
-    updateStatsPanel() {
-        const statsPanel = document.getElementById('game-stats-panel');
-        if (!statsPanel) return;
-        const statsContent = statsPanel.querySelector('.stats-content');
-        if (!statsContent) return;
-
-        const highScore = typeof highScoreManager !== 'undefined'
-            ? highScoreManager.getTopScore('mouse-pacman')
-            : 0;
-        let livesHTML = '';
-        for (let i = 0; i < this.lives; i++) livesHTML += '● ';
-
-        const powerLeft = this.powerModeActive
-            ? Math.max(0, Math.ceil((this.powerModeDuration - this.powerModeTimer) / 1000))
-            : 0;
-
-        statsContent.innerHTML = `
-            <div class="stat-item">
-                <div class="stat-label">Score</div>
-                <div class="stat-value">${Utils.formatScore(this.score)}</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-label">High</div>
-                <div class="stat-value">${Utils.formatScore(highScore)}</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-label">Lives</div>
-                <div class="stat-value">${livesHTML || '—'}</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-label">Level</div>
-                <div class="stat-value">${this.level}</div>
-            </div>
-            ${this.powerModeActive ? `
-            <div class="stat-item">
-                <div class="stat-label">Power</div>
-                <div class="stat-value">${powerLeft}s</div>
-            </div>` : ''}
-        `;
+        if (typeof audioManager !== 'undefined') audioManager.playSfx('lineClear');
+        this.view?.build();
+        this.view?.snap();
     }
 
     drawPreview() {
@@ -1578,6 +1013,8 @@ class MousePacmanGame {
         if (this.graphics) {
             const ticker = this.graphics.getTicker();
             if (ticker && this.tickerCallback) ticker.remove(this.tickerCallback);
+            this.view?.destroy();
+            this.view = null;
             this.graphics.destroy();
             this.graphics = null;
         }
@@ -1586,18 +1023,6 @@ class MousePacmanGame {
             cancelAnimationFrame(this.animationFrameId);
             this.animationFrameId = null;
         }
-
-        if (this.stageEl && this.stageEl.parentElement) {
-            const parent = this.stageEl.parentElement;
-            if (this.canvas && this.stageEl.contains(this.canvas)) {
-                parent.insertBefore(this.canvas, this.stageEl);
-            }
-            parent.removeChild(this.stageEl);
-        }
-        this.stageEl = null;
-        this.minimapCanvas = null;
-        this.minimapCtx = null;
-        this.overlayEl = null;
 
         if (this.keydownHandler) document.removeEventListener('keydown', this.keydownHandler);
         if (this.keyupHandler) document.removeEventListener('keyup', this.keyupHandler);
