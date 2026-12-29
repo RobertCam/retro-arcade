@@ -72,6 +72,18 @@ document.addEventListener('DOMContentLoaded', function() {
     highScoreManager.updateDisplay('circuit-breaker');
     highScoreManager.updateDisplay('tidehold');
     highScoreManager.updateDisplay('marble-noble');
+    highScoreManager.ready.then(() => {
+        highScoreManager.updateDisplay('breakout');
+        highScoreManager.updateDisplay('jezzball');
+        highScoreManager.updateDisplay('rivet-rage');
+        highScoreManager.updateDisplay('tetris');
+        highScoreManager.updateDisplay('mouse-pacman');
+        highScoreManager.updateDisplay('minigolf');
+        highScoreManager.updateDisplay('space-invaders');
+        highScoreManager.updateDisplay('circuit-breaker');
+        highScoreManager.updateDisplay('tidehold');
+        highScoreManager.updateDisplay('marble-noble');
+    });
 
     setupAudioControls();
     setupLobbyMusicOnGesture();
@@ -634,13 +646,17 @@ function setupTouchControlsForGame(gameName, game) {
     }
 }
 
-function showHighScores(gameName) {
+async function showHighScores(gameName) {
     if (!gameName) return;
     const modal = document.getElementById('scores-modal');
     const title = document.getElementById('scores-game-title');
     const list = document.getElementById('scores-list');
 
     title.textContent = `${getGameTitle(gameName).toUpperCase()} HIGH SCORES`;
+    list.innerHTML = '<div class="no-scores">Loading scores...</div>';
+    modal.classList.add('active');
+
+    await highScoreManager.refreshGame(gameName);
 
     let scoreKey = gameName;
     const scores = highScoreManager.scores[scoreKey] || [];
@@ -672,8 +688,6 @@ function showHighScores(gameName) {
             list.appendChild(scoreItem);
         });
     }
-
-    modal.classList.add('active');
 }
 
 function closeHighScores() {

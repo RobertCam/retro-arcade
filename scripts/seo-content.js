@@ -11,12 +11,12 @@ const SITE = {
     name: 'Retro Arcade',
     title: 'Retro Arcade: Free Online Arcade Games, No Download',
     description: 'Play 10 free retro arcade games in your browser: brick breaker, falling blocks, maze chase, mini golf, tower defense and more. No download or account.',
-    intro: 'Retro Arcade is a free website with ten arcade games that run in your browser. There is nothing to download and no account to create. Pick a cabinet, press Play, and your ten best scores for each game are saved on your device.',
+    intro: 'Retro Arcade is a free website with ten arcade games that run in your browser. There is nothing to download and no account to create. Pick a cabinet, press Play, and the top ten scores for each game are shared by everyone who plays.',
     faq: [
         ['Is Retro Arcade free?', 'Yes. All ten games are free to play in full, and you do not need an account.'],
         ['Do I need to download anything?', 'No. The games run in a web browser with WebGL, which current versions of Chrome, Safari, Firefox and Edge support.'],
         ['Which games work on a phone or tablet?', 'All ten games work on a phone or tablet. Drag, tap, swipe, or use the on-screen controls. Menus start with a tap, and a pause button sits in the game header.'],
-        ['Are my high scores saved?', 'Yes. The top ten scores for each game are stored in your browser on your device. They are not shared online, and clearing your browser data removes them.'],
+        ['Are my high scores saved?', 'Yes. The top ten scores for each game are shared online, so every player sees the same leaderboard. Enter three initials when a run makes the board.'],
         ['Which game should I try first?', 'For quick action, try Neon Shards or Star Siege. For puzzles, try Tetra Stack, Circuit Breaker or Marble Noble. For a longer game with strategy, try Tidehold or Rivet Rage.']
     ]
 };

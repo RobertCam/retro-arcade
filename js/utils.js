@@ -64,14 +64,14 @@ class HighScoreManager {
     constructor() {
         this.scores = this.loadScores();
         this.pendingScore = null; // Store pending score for name entry
+        this.shared = false;
+        this.ready = this.refreshAll();
     }
-    
-    loadScores() {
-        const saved = localStorage.getItem('retroArcadeScores');
-        return saved ? JSON.parse(saved) : {
+
+    emptyBoards() {
+        return {
             breakout: [],
             jezzball: [],
-            racing: [],
             'rivet-rage': [],
             tetris: [],
             'mouse-pacman': [],
@@ -83,15 +83,77 @@ class HighScoreManager {
         };
     }
     
+    loadScores() {
+        const saved = localStorage.getItem('retroArcadeScores');
+        const boards = this.emptyBoards();
+        if (!saved) return boards;
+        try {
+            const parsed = JSON.parse(saved);
+            Object.keys(boards).forEach((game) => {
+                if (Array.isArray(parsed[game])) boards[game] = parsed[game];
+            });
+        } catch {
+            return boards;
+        }
+        return boards;
+    }
+    
     saveScores() {
         localStorage.setItem('retroArcadeScores', JSON.stringify(this.scores));
     }
+
+    normalizeBoards(boards) {
+        const next = this.emptyBoards();
+        Object.keys(next).forEach((game) => {
+            next[game] = Array.isArray(boards?.[game]) ? boards[game] : [];
+        });
+        return next;
+    }
+
+    applyBoards(boards) {
+        this.scores = this.normalizeBoards(boards);
+        this.saveScores();
+        Object.keys(this.scores).forEach((game) => this.updateDisplay(game));
+    }
+
+    async refreshAll() {
+        try {
+            const response = await fetch('/api/scores', { cache: 'no-store' });
+            if (!response.ok) throw new Error('Shared scores unavailable');
+            const payload = await response.json();
+            this.shared = true;
+            this.applyBoards(payload.boards || {});
+        } catch {
+            this.shared = false;
+        }
+        return this.scores;
+    }
+
+    async refreshGame(game) {
+        try {
+            const response = await fetch(`/api/scores?game=${encodeURIComponent(game)}`, { cache: 'no-store' });
+            if (!response.ok) throw new Error('Shared scores unavailable');
+            const payload = await response.json();
+            this.shared = true;
+            this.scores[game] = Array.isArray(payload.scores) ? payload.scores : [];
+            this.saveScores();
+            this.updateDisplay(game);
+        } catch {
+            this.shared = false;
+        }
+        return this.scores[game] || [];
+    }
     
     checkHighScore(game, score) {
-        // An empty run is never a high score (Mini Golf, where low wins, checks its own)
+        // An empty run is never a high score
         if (!(score > 0)) return false;
         if (!this.scores[game]) {
             this.scores[game] = [];
+        }
+
+        if (game === 'minigolf') {
+            if (this.scores[game].length < 10) return true;
+            return score < Math.max(...this.scores[game].map(s => s.score));
         }
         
         // Check if this score qualifies for top 10
@@ -103,55 +165,57 @@ class HighScoreManager {
         const lowestScore = Math.min(...this.scores[game].map(s => s.score));
         return score > lowestScore;
     }
+
+    sortBoard(game) {
+        if (game === 'minigolf') this.scores[game].sort((a, b) => a.score - b.score);
+        else this.scores[game].sort((a, b) => b.score - a.score);
+        this.scores[game] = this.scores[game].slice(0, 10);
+    }
     
-    addScore(game, score, playerName = 'Player') {
+    addScoreLocal(game, score, playerName = 'Player') {
         if (!this.scores[game]) {
             this.scores[game] = [];
         }
-        
-        // Special handling for minigolf (lower is better)
-        if (game === 'minigolf') {
-            // Check if this qualifies (lower score is better)
-            const qualifies = this.scores[game].length < 10 || 
-                            score < Math.max(...this.scores[game].map(s => s.score));
-            
-            if (qualifies) {
-                this.scores[game].push({
-                    score: score,
-                    player: playerName,
-                    date: new Date().toISOString()
-                });
-                
-                // Sort by score (ascending for minigolf - lowest first)
-                this.scores[game].sort((a, b) => a.score - b.score);
-                this.scores[game] = this.scores[game].slice(0, 10);
-                
-                this.saveScores();
-                this.updateDisplay(game);
-            }
-        } else {
-            // Normal handling (higher is better)
-            // Only add if it qualifies for top 10
-            if (this.checkHighScore(game, score)) {
-                this.scores[game].push({
-                    score: score,
-                    player: playerName,
-                    date: new Date().toISOString()
-                });
-                
-                // Sort by score (descending) and keep only top 10
-                this.scores[game].sort((a, b) => b.score - a.score);
-                this.scores[game] = this.scores[game].slice(0, 10);
-                
-                this.saveScores();
-                this.updateDisplay(game);
-            }
+        if (!this.checkHighScore(game, score)) return;
+        this.scores[game].push({
+            score: score,
+            player: playerName,
+            date: new Date().toISOString()
+        });
+        this.sortBoard(game);
+        this.saveScores();
+        this.updateDisplay(game);
+    }
+
+    async addScore(game, score, playerName = 'Player') {
+        try {
+            const response = await fetch('/api/scores', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ game, score, player: playerName })
+            });
+            if (!response.ok) throw new Error('Shared scores unavailable');
+            const payload = await response.json();
+            this.shared = true;
+            this.scores[game] = Array.isArray(payload.scores) ? payload.scores : [];
+            this.saveScores();
+            this.updateDisplay(game);
+        } catch {
+            this.shared = false;
+            this.addScoreLocal(game, score, playerName);
         }
     }
     
     requestNameEntry(game, score) {
         this.pendingScore = { game, score };
-        this.showNameEntryModal(score);
+        this.refreshGame(game).then(() => {
+            if (!this.pendingScore || this.pendingScore.game !== game || this.pendingScore.score !== score) return;
+            if (!this.checkHighScore(game, score)) {
+                this.pendingScore = null;
+                return;
+            }
+            this.showNameEntryModal(score);
+        });
     }
     
     showNameEntryModal(score) {
@@ -183,15 +247,17 @@ class HighScoreManager {
         // Default to "AAA" if no initials entered
         const initials = (initial1 + initial2 + initial3).padEnd(3, 'A');
         
-        this.addScore(this.pendingScore.game, this.pendingScore.score, initials);
+        const pending = this.pendingScore;
         this.closeNameEntryModal();
+        this.addScore(pending.game, pending.score, initials);
     }
     
     skipScore() {
         if (!this.pendingScore) return;
         
-        this.addScore(this.pendingScore.game, this.pendingScore.score, 'AAA');
+        const pending = this.pendingScore;
         this.closeNameEntryModal();
+        this.addScore(pending.game, pending.score, 'AAA');
     }
     
     closeNameEntryModal() {

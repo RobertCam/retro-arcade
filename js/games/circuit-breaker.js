@@ -513,9 +513,7 @@ class CircuitBreakerGame {
         this.gameState = 'gameOver';
         this.energyLock = false;
         if (typeof audioManager !== 'undefined') audioManager.playSfx('gameOver');
-        if (highScoreManager.checkHighScore('circuit-breaker', this.score)) {
-            highScoreManager.requestNameEntry('circuit-breaker', this.score);
-        }
+        highScoreManager.requestNameEntry('circuit-breaker', this.score);
     }
 
     formatTime(seconds) {

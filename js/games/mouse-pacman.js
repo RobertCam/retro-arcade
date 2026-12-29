@@ -596,9 +596,7 @@ class MousePacmanGame {
 
         const activeCanvas = document.getElementById('game-canvas');
         if (activeCanvas && activeCanvas === this.canvas) {
-            if (highScoreManager.checkHighScore('mouse-pacman', this.score)) {
-                highScoreManager.requestNameEntry('mouse-pacman', this.score);
-            }
+            highScoreManager.requestNameEntry('mouse-pacman', this.score);
         }
     }
 

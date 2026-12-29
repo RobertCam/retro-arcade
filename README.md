@@ -16,7 +16,7 @@ A lightweight, performant online retro arcade featuring classic games with moder
 ## Features
 
 - No accounts required
-- Local high score tracking (top 10 per game)
+- Shared high score boards (top 10 per game)
 - Playable on phones and tablets, with tap, drag, swipe, and on-screen controls
 - PixiJS / Three.js WebGL rendering with procedural graphics and optional illustrated assets
 - Particle effects, screen shake, CRT overlay, and theme support
@@ -27,26 +27,18 @@ A lightweight, performant online retro arcade featuring classic games with moder
 - **Frontend**: Vanilla JavaScript, HTML5 Canvas, CSS3, PixiJS (CDN)
 - **Graphics**: Custom sprite system, asset loader with procedural fallback
 - **Audio**: Procedural music themes per game + richer synthesized SFX
-- **Storage**: LocalStorage for high scores and settings
+- **Storage**: Shared leaderboard API, with LocalStorage as a cache and offline fallback
 - **Deployment**: Vercel
 
 ## Local Development
 
-A local web server is required for asset loading (CORS). Use either:
+A local web server is required for asset loading and the shared score API:
 
 ```bash
 npm run dev
 ```
 
-Or manually:
-
-```bash
-python -m http.server 8000
-# or
-npx serve .
-```
-
-Then open `http://localhost:8000` (or the port shown).
+Then open `http://localhost:8000`. Local scores are stored in `.data/high-scores.json`. On Vercel, set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or the matching `KV_REST_API_URL` and `KV_REST_API_TOKEN` values.
 
 ## Deployment
 

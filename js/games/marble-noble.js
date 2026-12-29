@@ -369,7 +369,7 @@ class MarbleNobleGame {
         this.score = this.computeFinalScore(won);
         this.selectedKey = null;
         this.playSfx(won ? 'win' : 'lose');
-        if (typeof highScoreManager !== 'undefined' && highScoreManager.checkHighScore('marble-noble', this.score)) {
+        if (typeof highScoreManager !== 'undefined') {
             highScoreManager.requestNameEntry('marble-noble', this.score);
         }
     }

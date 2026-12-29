@@ -660,9 +660,7 @@ class TetrisGame {
 
         const activeCanvas = document.getElementById('game-canvas');
         if (activeCanvas && activeCanvas === this.canvas) {
-            if (highScoreManager.checkHighScore('tetris', this.score)) {
-                highScoreManager.requestNameEntry('tetris', this.score);
-            }
+            highScoreManager.requestNameEntry('tetris', this.score);
         }
     }
 

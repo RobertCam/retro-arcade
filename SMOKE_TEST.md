@@ -8,6 +8,7 @@ Run `npm run dev` and open http://localhost:8000 before testing.
 - [ ] With WebGL unavailable, the cover wall shows in its place
 - [ ] Each game shows its high score under its name
 - [ ] Clicking a high score opens the scores dialog (or "No scores yet")
+- [ ] A saved score appears for the same game in a second browser
 - [ ] Mute button toggles audio on/off and persists after reload
 - [ ] In-game header also shows music and sound mute buttons
 - [ ] Playing a game sits inside cabinet chrome (marquee and CRT bezel)

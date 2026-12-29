@@ -269,18 +269,14 @@ class TideholdGame {
         this.intermissionTimer = 0;
         this.score += this.gold * 2 + this.lives * 25 + 500;
         if (typeof audioManager !== 'undefined') audioManager.playGameSfx('tidehold', 'victory');
-        if (highScoreManager.checkHighScore('tidehold', this.score)) {
-            highScoreManager.requestNameEntry('tidehold', this.score);
-        }
+        highScoreManager.requestNameEntry('tidehold', this.score);
         this._statsDirty = true;
     }
 
     gameOver() {
         this.gameState = 'gameOver';
         if (typeof audioManager !== 'undefined') audioManager.playSfx('gameOver');
-        if (highScoreManager.checkHighScore('tidehold', this.score)) {
-            highScoreManager.requestNameEntry('tidehold', this.score);
-        }
+        highScoreManager.requestNameEntry('tidehold', this.score);
         this._statsDirty = true;
     }
 

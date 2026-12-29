@@ -655,9 +655,7 @@ class JezzballGame {
     gameOver() {
         this.gameState = 'gameOver';
         if (typeof audioManager !== 'undefined') audioManager.playSfx('gameOver');
-        if (highScoreManager.checkHighScore('jezzball', this.score)) {
-            highScoreManager.requestNameEntry('jezzball', this.score);
-        }
+        highScoreManager.requestNameEntry('jezzball', this.score);
     }
 
     cleanup() {

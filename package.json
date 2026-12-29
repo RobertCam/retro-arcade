@@ -4,7 +4,7 @@
   "description": "A lightweight online retro arcade with classic games",
   "private": true,
   "scripts": {
-    "dev": "npx serve . -p 8000",
+    "dev": "node scripts/dev-server.js",
     "start": "npm run dev",
     "build:seo": "node scripts/build-seo.js"
   }

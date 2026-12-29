@@ -1658,10 +1658,8 @@ class BreakoutGame {
         this.ball.vy = 0;
         this.balls = [];
         
-        // Check if this is a high score (only at complete game end)
-        if (highScoreManager.checkHighScore('breakout', this.score)) {
-            highScoreManager.requestNameEntry('breakout', this.score);
-        }
+        // Shared boards refresh before the name dialog decides if this run qualifies
+        highScoreManager.requestNameEntry('breakout', this.score);
         // No need to save non-qualifying scores
     }
     

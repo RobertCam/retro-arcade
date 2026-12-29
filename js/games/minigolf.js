@@ -866,11 +866,7 @@ class MinigolfGame {
     gameOver() {
         this.gameState = 'gameOver';
         if (typeof audioManager !== 'undefined') audioManager.playSfx('gameOver');
-        // Fewest strokes wins, so the shared "higher is better" check is bypassed
-        if (!highScoreManager.scores['minigolf']) highScoreManager.scores['minigolf'] = [];
-        const best = highScoreManager.scores['minigolf'];
-        const worst = best.length ? Math.max(...best.map((s) => s.score)) : Infinity;
-        if (best.length < 10 || this.score < worst) highScoreManager.requestNameEntry('minigolf', this.score);
+        highScoreManager.requestNameEntry('minigolf', this.score);
     }
 
     // ── Input ───────────────────────────────────────────────────────

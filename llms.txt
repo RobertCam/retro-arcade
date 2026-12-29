@@ -1,6 +1,6 @@
 # Retro Arcade
 
-> Retro Arcade is a free website with ten arcade games that run in your browser. There is nothing to download and no account to create. Pick a cabinet, press Play, and your ten best scores for each game are saved on your device.
+> Retro Arcade is a free website with ten arcade games that run in your browser. There is nothing to download and no account to create. Pick a cabinet, press Play, and the top ten scores for each game are shared by everyone who plays.
 
 ## Games
 
@@ -31,7 +31,7 @@ All ten games work on a phone or tablet. Drag, tap, swipe, or use the on-screen 
 
 ### Are my high scores saved?
 
-Yes. The top ten scores for each game are stored in your browser on your device. They are not shared online, and clearing your browser data removes them.
+Yes. The top ten scores for each game are shared online, so every player sees the same leaderboard. Enter three initials when a run makes the board.
 
 ### Which game should I try first?
 

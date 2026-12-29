@@ -1569,7 +1569,7 @@ class RivetRageGame {
     gameOver() {
         this.gameState = 'gameOver';
         if (typeof audioManager !== 'undefined') audioManager.playGameSfx('rivet-rage', 'death');
-        if (typeof highScoreManager !== 'undefined' && highScoreManager.checkHighScore('rivet-rage', this.score)) {
+        if (typeof highScoreManager !== 'undefined') {
             highScoreManager.requestNameEntry('rivet-rage', this.score);
         }
     }

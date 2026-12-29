@@ -343,9 +343,7 @@ class SpaceInvadersGame {
     gameOver() {
         this.gameState = 'gameOver';
         if (typeof audioManager !== 'undefined') audioManager.playSfx('gameOver');
-        if (highScoreManager.checkHighScore('space-invaders', this.score)) {
-            highScoreManager.requestNameEntry('space-invaders', this.score);
-        }
+        highScoreManager.requestNameEntry('space-invaders', this.score);
     }
 
     loseLife() {
