@@ -15,7 +15,7 @@ Assets are loaded using PixiJS texture loading. Each game folder contains a READ
 
 ## Naming Convention
 
-Use short names inside each game folder (e.g., `paddle.png`, `player-car.png`). Canonical paths are defined in `js/graphics/asset-manifests.js`.
+Use short names inside each game folder (e.g., `paddle.png`, `ball.png`). Canonical paths are defined in `js/graphics/asset-manifests.js`.
 
 ## Format Requirements
 

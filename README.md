@@ -6,7 +6,6 @@ A lightweight, performant online retro arcade featuring classic games with moder
 
 - **Neon Shards** (Breakout) — Smash themed brick fields with power-ups
 - **Containment Grid** (Jezzball) — Draw lines to trap bouncing balls
-- **Hyper Runners** (Micro Racing) — Pseudo-3D Out Run–style racing
 - **Rivet Rage** — Endless top-down auto-aim arena shooter with weapon leveling
 - **Tetra Stack** (Tetris) — Classic tetromino puzzle action
 - **Mousetrap** (Mouse Pac-Man) — 3D third-person maze chase with cats, cheese, and a classic mini-map
@@ -75,11 +74,6 @@ On a phone or tablet, tap menus to start, use the pause button in the header, an
 - **Mouse / tap**: Fire a wall
 - **Control** or **TURN**: Change line direction
 - **Space** or **tap**: Start
-- **R**: Reset
-
-### Hyper Runners (Micro Racing)
-- **Arrow Keys**: Steer
-- **Space**: Accelerate
 - **R**: Reset
 
 ### Rivet Rage

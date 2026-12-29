@@ -19,7 +19,7 @@ This document provides detailed specifications for all illustrated assets needed
 - **Format**: PNG with transparency
 - **Color Mode**: RGB
 - **Transparency**: Yes (alpha channel)
-- **Naming Convention**: Short names inside per-game folders (e.g., `paddle.png`, `player-car.png`). Full paths are listed in `js/graphics/asset-manifests.js`.
+- **Naming Convention**: Short names inside per-game folders (e.g., `paddle.png`, `ball.png`). Full paths are listed in `js/graphics/asset-manifests.js`.
 - **Organized in folders**: One folder per game under `assets/games/[gamename]/`
 
 ---
@@ -29,7 +29,6 @@ This document provides detailed specifications for all illustrated assets needed
 See individual README files in each game's asset folder for detailed specifications:
 - `assets/games/breakout/README.md`
 - `assets/games/jezzball/README.md`
-- `assets/games/micro-racing/README.md`
 - `assets/games/rivet-rage/README.md`
 - `assets/games/tetris/README.md`
 - `assets/games/mouse-pacman/README.md`
@@ -61,7 +60,6 @@ assets/
 ├── games/
 │   ├── breakout/
 │   ├── jezzball/
-│   ├── micro-racing/
 │   ├── rivet-rage/
 │   ├── tetris/
 │   ├── mouse-pacman/
@@ -92,7 +90,7 @@ For each game, ensure:
 
 1. **Scale**: Design at 2x resolution for crisp display (actual canvas is 800x600, design at 1600x1200 equivalent)
 2. **Color**: Use vibrant, saturated colors that pop against dark backgrounds
-3. **Shadows/Glows**: Add subtle glows for neon/synthwave games (Breakout, Racing)
+3. **Shadows/Glows**: Add subtle glows for neon/synthwave games (Breakout)
 4. **Readability**: Ensure all sprites are clearly visible at their display size
 5. **Consistency**: Maintain consistent line weight and style within each game
 6. **Animation**: If providing animation frames, ensure smooth transitions between frames
@@ -102,12 +100,11 @@ For each game, ensure:
 ## Priority Order for Generation
 
 1. **Breakout** - Core gameplay sprites (paddle, ball, bricks)
-2. **Micro Racing** - Car sprites and track elements
-3. **Tetris** - Piece sprites (most visible impact)
-4. **Mouse Pacman** - Character sprites (mouse, cats)
-5. **Rivet Rage** - Player, enemies, projectiles
-6. **Jezzball** - Ball and wall sprites
-7. **Mini Golf** - Course elements and ball
+2. **Tetris** - Piece sprites (most visible impact)
+3. **Mouse Pacman** - Character sprites (mouse, cats)
+4. **Rivet Rage** - Player, enemies, projectiles
+5. **Jezzball** - Ball and wall sprites
+6. **Mini Golf** - Course elements and ball
 
 ---
 

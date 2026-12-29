@@ -113,9 +113,6 @@ assets/
 │   │   └── bricks/
 │   │       ├── space-1.png
 │   │       └── ...
-│   ├── micro-racing/
-│   │   ├── player-car.png
-│   │   └── ...
 │   └── ...
 ├── ui/
 │   └── button-normal.png

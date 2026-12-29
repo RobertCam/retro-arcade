@@ -493,7 +493,7 @@ gameOver() {
 
 - Use kebab-case: `'your-game-name'`
 - Be consistent with the `data-game` attribute in HTML
-- Handle legacy keys if renaming (see `micro-racing` → `racing` example)
+- Handle legacy keys if renaming a game id
 
 ### Formatting Scores
 
